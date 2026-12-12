@@ -2357,21 +2357,38 @@ def render_generalization_page():
     with tabs[0]:
         st.subheader("Standard test versus unseen-family test")
 
-        cols = [
-            "model",
-            "macro_f1_val",
-            "macro_f1_test",
-            "macro_f1_unseen_val",
-            "macro_f1_unseen_test",
-            "generalization_gap_test_minus_unseen_test",
-            "malware_recall_unseen_test",
-            "fpr_unseen_test"
-        ]
+        metric_labels = {
+            "model": "Model",
+            "macro_f1_val": "Macro-F1 | Val",
+            "malware_recall_val": "Malware Recall | Val",
+            "fpr_val": "FPR | Val",
+            "macro_f1_test": "Macro-F1 | Test",
+            "malware_recall_test": "Malware Recall | Test",
+            "fpr_test": "FPR | Test",
+            "macro_f1_unseen_val": "Macro-F1 | Unseen Val",
+            "malware_recall_unseen_val": "Malware Recall | Unseen Val",
+            "fpr_unseen_val": "FPR | Unseen Val",
+            "macro_f1_unseen_test": "Macro-F1 | Unseen Test",
+            "malware_recall_unseen_test": "Malware Recall | Unseen Test",
+            "fpr_unseen_test": "FPR | Unseen Test",
+            "generalization_gap_test_minus_unseen_test":
+                "Generalization Gap"
+        }
 
-        available = [c for c in cols if c in subset.columns]
+        display_columns = list(metric_labels.keys())
+        available = [c for c in display_columns if c in subset.columns]
+        missing = [c for c in display_columns if c not in subset.columns]
+
+        if missing:
+            st.warning(
+                "Some saved comparison metrics are unavailable: "
+                + ", ".join(missing)
+            )
+
+        display_table = subset[available].rename(columns=metric_labels)
 
         st.dataframe(
-            subset[available].round(4),
+            display_table.round(4),
             use_container_width=True,
             hide_index=True
         )
@@ -2499,7 +2516,8 @@ def render_generalization_page():
             st.image(str(heatmap), use_container_width=True)
             st.caption(
                 "Heatmap values represent correct-category rate for "
-                "multiclass predictions on unseen-test malware families."
+                "multiclass predictions. Unseen-validation and unseen-test "
+                "family groups are shown separately."
             )
 
         if family_path.exists():
