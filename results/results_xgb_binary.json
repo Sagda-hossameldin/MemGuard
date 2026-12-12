@@ -1,0 +1,128 @@
+{
+  "model": "xgb",
+  "task": "binary",
+  "splits": {
+    "val": {
+      "model": "xgb",
+      "task": "binary",
+      "split": "val",
+      "train_time_s": 5.820705629999793,
+      "accuracy": 0.9993109784106569,
+      "macro_f1": 0.9993109388276475,
+      "weighted_f1": 0.9993109760116868,
+      "mcc": 0.9986222994137045,
+      "f1_malware": 0.9993057162693821,
+      "malware_recall": 0.9988433957899607,
+      "false_positive_rate": 0.00022805017103762827,
+      "false_negative_rate": 0.0011566042100393246,
+      "roc_auc": 0.999998997697606,
+      "n_rows": 8708,
+      "note": "Final validation configuration, seed 42"
+    },
+    "test": {
+      "n_samples": 8683,
+      "accuracy": 0.9997696648623747,
+      "macro_f1": 0.9997696417362587,
+      "weighted_f1": 0.9997696648623747,
+      "macro_precision": 0.9997696417362587,
+      "macro_recall": 0.9997696417362587,
+      "MCC": 0.9995392834725175,
+      "f1_malware": 0.9997673336435552,
+      "malware_recall": 0.9997673336435552,
+      "FPR": 0.00022805017103762827,
+      "FNR": 0.00023266635644485808,
+      "ROC_AUC": 0.9999996285827834,
+      "per_class": {
+        "Benign": {
+          "precision": 0.9997719498289623,
+          "recall": 0.9997719498289623,
+          "f1": 0.9997719498289623,
+          "support": 4385
+        },
+        "Malware": {
+          "precision": 0.9997673336435552,
+          "recall": 0.9997673336435552,
+          "f1": 0.9997673336435552,
+          "support": 4298
+        }
+      },
+      "confusion_matrix": [
+        [
+          4384,
+          1
+        ],
+        [
+          1,
+          4297
+        ]
+      ],
+      "class_labels": [
+        "Benign",
+        "Malware"
+      ],
+      "macro_f1_ci95": {
+        "lower": 0.9994237520927763,
+        "upper": 1.0,
+        "confidence_level": 0.95,
+        "method": "percentile bootstrap",
+        "repetitions": 1000
+      },
+      "split": "test",
+      "n_rows": 8683
+    },
+    "unseen_val": {
+      "model": "xgb",
+      "task": "binary",
+      "split": "unseen_val",
+      "n_rows": 9936,
+      "note": "Existing unseen-family evaluation result",
+      "accuracy": 0.9918478260869565,
+      "macro_f1": 0.9917494431984395,
+      "weighted_f1": 0.9918551708002928,
+      "mcc": 0.9836339025282015,
+      "f1_malware": 0.9926503947010253,
+      "malware_recall": 0.9854080345883625,
+      "roc_auc": 0.9999853745521727,
+      "train_time_s": 2.4697453049993783,
+      "false_positive_rate": 0.0,
+      "false_negative_rate": 0.014591965411637544,
+      "best_iteration": 55
+    },
+    "unseen_test": {
+      "model": "xgb",
+      "task": "binary",
+      "split": "unseen_test",
+      "n_rows": 10859,
+      "note": "Existing unseen-family evaluation result",
+      "accuracy": 0.9935537342296712,
+      "macro_f1": 0.99332291065685,
+      "weighted_f1": 0.9935617370281346,
+      "mcc": 0.9867343766199181,
+      "f1_malware": 0.994564373349899,
+      "malware_recall": 0.9891875193080012,
+      "roc_auc": 0.9995862231488889,
+      "train_time_s": 2.4697453049993783,
+      "false_positive_rate": 0.0,
+      "false_negative_rate": 0.010812480691998765,
+      "best_iteration": 55
+    }
+  },
+  "params": {
+    "learning_rate": 0.2,
+    "max_depth": 4,
+    "subsample": 1.0,
+    "colsample_bytree": 1.0,
+    "min_child_weight": 5,
+    "reg_lambda": 1,
+    "best_iteration": 43,
+    "best_trees": 44
+  },
+  "extra": {
+    "seed": 42,
+    "feature_count": 55,
+    "export_size_mb": 8.8039,
+    "validation_source": "results_xgb_binary_validation.json",
+    "test_source": "results_xgb_binary_test_seed42.json",
+    "unseen_source": "unseen_family_summary_xgb.json"
+  }
+}

@@ -1,0 +1,1406 @@
+
+"""
+MemGuard Streamlit application utilities.
+
+Supports:
+- Trusted sklearn and Keras model exports.
+- CSV validation and training-median imputation.
+- Feature scaling and model-specific input shapes.
+- Binary and multiclass probability predictions.
+- LR coefficient explanations.
+- RF/XGBoost-compatible TreeSHAP explanations.
+- CNN/MLP-compatible batch occlusion explanations.
+
+User-uploaded files are treated as CSV data only.
+Models are loaded from trusted application files.
+"""
+
+import os
+import time
+
+import joblib
+import numpy as np
+import pandas as pd
+
+
+class InputDataError(ValueError):
+    """Raised when an uploaded CSV cannot be processed safely."""
+
+
+_TREE_EXPLAINER_CACHE = {}
+
+
+# ---------------------------------------------------------
+# 1. Load a trusted model export.
+# ---------------------------------------------------------
+
+def load_model_export(export_path):
+    """
+    Load a standardized model package.
+
+    Supported kinds:
+        sklearn
+        keras
+
+    For Keras packages, the binary and multiclass model files
+    must sit beside the export package.
+    """
+
+    if not os.path.isfile(export_path):
+        raise FileNotFoundError(
+            f"Model export was not found: {export_path}"
+        )
+
+    pack = joblib.load(export_path)
+
+    required_keys = {
+        "name",
+        "kind",
+        "features",
+        "medians",
+        "scaler",
+        "labels_binary",
+        "labels_multi",
+        "model_binary",
+        "model_multi",
+        "keras_files",
+        "env"
+    }
+
+    missing = required_keys - set(pack.keys())
+
+    if missing:
+        raise ValueError(
+            f"Model export is missing keys: {sorted(missing)}"
+        )
+
+    if pack["kind"] not in {"sklearn", "keras"}:
+        raise ValueError(
+            f"Unsupported model kind: {pack['kind']}"
+        )
+
+    features = list(pack["features"])
+
+    if not features:
+        raise ValueError("The model export contains no features.")
+
+    if len(features) != len(set(features)):
+        raise ValueError(
+            "The model export contains duplicate feature names."
+        )
+
+    if pack["kind"] == "keras":
+
+        try:
+            import tensorflow as tf
+        except ImportError as exc:
+            raise RuntimeError(
+                "TensorFlow is required to load this Keras model."
+            ) from exc
+
+        export_folder = os.path.dirname(
+            os.path.abspath(export_path)
+        )
+
+        keras_files = pack.get("keras_files") or {}
+
+        for task, key in [
+            ("binary", "model_binary"),
+            ("multiclass", "model_multi")
+        ]:
+
+            filename = keras_files.get(task)
+
+            if not filename:
+                raise ValueError(
+                    f"Missing Keras filename for {task}."
+                )
+
+            # The contract requires filenames, not arbitrary paths.
+            if os.path.basename(filename) != filename:
+                raise ValueError(
+                    f"Invalid Keras filename for {task}."
+                )
+
+            model_path = os.path.join(
+                export_folder,
+                filename
+            )
+
+            if not os.path.isfile(model_path):
+                raise FileNotFoundError(
+                    f"Keras model file not found: {model_path}"
+                )
+
+            pack[key] = tf.keras.models.load_model(
+                model_path
+            )
+
+    if pack["model_binary"] is None:
+        raise ValueError("Binary model is missing.")
+
+    if pack["model_multi"] is None:
+        raise ValueError("Multiclass model is missing.")
+
+    if len(pack["labels_binary"]) != 2:
+        raise ValueError(
+            "The binary model must have exactly two labels."
+        )
+
+    if len(pack["labels_multi"]) != 4:
+        raise ValueError(
+            "The multiclass model must have exactly four labels."
+        )
+
+    return pack
+
+
+# ---------------------------------------------------------
+# 2. Convert exported medians into a feature-indexed Series.
+# ---------------------------------------------------------
+
+def _get_medians(pack, features):
+
+    medians = pack.get("medians")
+
+    if isinstance(medians, dict):
+        values = pd.Series(medians, dtype=float)
+
+    elif isinstance(medians, pd.Series):
+        values = medians.astype(float)
+
+    elif isinstance(medians, (list, tuple, np.ndarray)):
+
+        if len(medians) != len(features):
+            raise ValueError(
+                "The number of medians does not match the features."
+            )
+
+        values = pd.Series(
+            medians,
+            index=features,
+            dtype=float
+        )
+
+    else:
+        raise ValueError(
+            "Unsupported medians format in model export."
+        )
+
+    values = values.reindex(features)
+
+    if values.isna().any():
+        missing = values[values.isna()].index.tolist()
+
+        raise ValueError(
+            f"Missing training medians for: {missing}"
+        )
+
+    if not np.isfinite(values.to_numpy()).all():
+        raise ValueError(
+            "The exported training medians contain invalid values."
+        )
+
+    return values
+
+
+# ---------------------------------------------------------
+# 3. Validate CSV columns and prepare feature values.
+# ---------------------------------------------------------
+
+def prepare_input_data(dataframe, pack):
+    """
+    Validate and prepare uploaded records.
+
+    Returns:
+        X_clean: numeric DataFrame in exported feature order.
+        filled_count: missing/infinite values replaced.
+        original_data: copy with cleaned column names.
+
+    Extra columns such as Class, Category and Filename
+    are ignored by the prediction pipeline.
+    """
+
+    if not isinstance(dataframe, pd.DataFrame):
+        raise InputDataError(
+            "The uploaded file could not be read as a CSV table."
+        )
+
+    if dataframe.empty:
+        raise InputDataError("The file has no rows")
+
+    original_data = dataframe.copy()
+
+    original_data.columns = [
+        str(column).strip()
+        for column in original_data.columns
+    ]
+
+    duplicated = original_data.columns[
+        original_data.columns.duplicated()
+    ].tolist()
+
+    if duplicated:
+        raise InputDataError(
+            "Duplicate column names found after removing whitespace: "
+            + ", ".join(duplicated)
+        )
+
+    features = list(pack["features"])
+
+    missing = [
+        feature
+        for feature in features
+        if feature not in original_data.columns
+    ]
+
+    if missing:
+        raise InputDataError(
+            "Missing required feature columns: "
+            + ", ".join(missing)
+        )
+
+    X = original_data.loc[:, features].copy()
+
+    for feature in features:
+
+        column = X[feature]
+
+        column = column.replace(
+            r"^\s*$",
+            np.nan,
+            regex=True
+        )
+
+        converted = pd.to_numeric(
+            column,
+            errors="coerce"
+        )
+
+        invalid_text = column.notna() & converted.isna()
+
+        if invalid_text.any():
+            raise InputDataError(
+                f"Column '{feature}' contains text or non-numeric values."
+            )
+
+        X[feature] = converted
+
+    X = X.replace(
+        [np.inf, -np.inf],
+        np.nan
+    )
+
+    filled_count = int(X.isna().sum().sum())
+
+    medians = _get_medians(pack, features)
+
+    X_clean = X.fillna(medians)
+
+    if X_clean.isna().any().any():
+        raise InputDataError(
+            "Some missing values could not be filled."
+        )
+
+    if not np.isfinite(
+        X_clean.to_numpy(dtype=float)
+    ).all():
+        raise InputDataError(
+            "The prepared data contains invalid numeric values."
+        )
+
+    return X_clean, filled_count, original_data
+
+
+# ---------------------------------------------------------
+# 4. Transform the feature matrix for the selected model.
+# ---------------------------------------------------------
+
+def _scale_features(X, pack):
+
+    scaler = pack.get("scaler")
+
+    if scaler is None:
+        return X.to_numpy(dtype=float)
+
+    # Preserve the DataFrame feature names during transformation.
+    X_scaled = scaler.transform(X)
+
+    X_scaled = np.asarray(
+        X_scaled,
+        dtype=float
+    )
+
+    if X_scaled.ndim != 2:
+        raise ValueError(
+            f"Unexpected scaled feature shape: {X_scaled.shape}"
+        )
+
+    if not np.isfinite(X_scaled).all():
+        raise ValueError(
+            "Feature scaling produced non-finite values."
+        )
+
+    return X_scaled
+
+
+def _prepare_model_input(X_scaled, model, kind):
+
+    if kind == "keras":
+
+        input_shape = getattr(
+            model,
+            "input_shape",
+            None
+        )
+
+        if isinstance(input_shape, list):
+            input_shape = input_shape[0]
+
+        if input_shape is not None and len(input_shape) == 3:
+
+            return X_scaled.reshape(
+                X_scaled.shape[0],
+                X_scaled.shape[1],
+                1
+            )
+
+    return X_scaled
+
+
+# ---------------------------------------------------------
+# 5. Obtain model probabilities.
+# ---------------------------------------------------------
+
+def _predict_raw(model, X, kind):
+
+    if kind == "keras":
+        raw = model.predict(
+            X,
+            verbose=0
+        )
+
+        return np.asarray(raw, dtype=float)
+
+    if not hasattr(model, "predict_proba"):
+        raise ValueError(
+            "The selected sklearn model does not provide predict_proba()."
+        )
+
+    return np.asarray(
+        model.predict_proba(X),
+        dtype=float
+    )
+
+
+def _reorder_sklearn_probabilities(
+    model,
+    probabilities,
+    number_of_classes
+):
+    """Arrange sklearn probability columns by integer class label."""
+
+    if not hasattr(model, "classes_"):
+        raise ValueError(
+            "The sklearn model does not expose classes_."
+        )
+
+    ordered = np.zeros(
+        (len(probabilities), number_of_classes),
+        dtype=float
+    )
+
+    for column_index, class_value in enumerate(model.classes_):
+
+        class_index = int(class_value)
+
+        if class_index < 0 or class_index >= number_of_classes:
+            raise ValueError(
+                f"Unexpected model class: {class_value}"
+            )
+
+        ordered[:, class_index] = probabilities[:, column_index]
+
+    return ordered
+
+
+def predict_probabilities(model, X, task, pack):
+    """
+    Return probabilities ordered as the package's label definitions.
+
+    Binary:
+        0 = Benign
+        1 = Malware
+
+    Multiclass:
+        0 = Benign
+        1 = Ransomware
+        2 = Spyware
+        3 = Trojan
+    """
+
+    if task not in {"binary", "multiclass"}:
+        raise ValueError(
+            "Task must be 'binary' or 'multiclass'."
+        )
+
+    kind = pack["kind"]
+
+    labels = (
+        pack["labels_binary"]
+        if task == "binary"
+        else pack["labels_multi"]
+    )
+
+    number_of_classes = len(labels)
+
+    model_input = _prepare_model_input(
+        X,
+        model,
+        kind
+    )
+
+    raw = _predict_raw(
+        model,
+        model_input,
+        kind
+    )
+
+    if raw.ndim == 1:
+        raw = raw.reshape(-1, 1)
+
+    if kind == "sklearn":
+
+        probabilities = _reorder_sklearn_probabilities(
+            model,
+            raw,
+            number_of_classes
+        )
+
+    else:
+
+        if (
+            task == "binary"
+            and raw.ndim == 2
+            and raw.shape[1] == 1
+        ):
+
+            positive = raw[:, 0]
+
+            probabilities = np.column_stack([
+                1.0 - positive,
+                positive
+            ])
+
+        elif (
+            raw.ndim == 2
+            and raw.shape[1] == number_of_classes
+        ):
+
+            probabilities = raw
+
+        else:
+            raise ValueError(
+                f"Unexpected Keras probability shape for {task}: "
+                f"{raw.shape}"
+            )
+
+    if probabilities.shape != (
+        len(X),
+        number_of_classes
+    ):
+        raise ValueError(
+            f"Unexpected probability matrix shape: {probabilities.shape}"
+        )
+
+    if not np.isfinite(probabilities).all():
+        raise ValueError(
+            "The model returned non-finite probabilities."
+        )
+
+    if (
+        (probabilities < -1e-7).any()
+        or (probabilities > 1.0 + 1e-7).any()
+    ):
+        raise ValueError(
+            "The model returned probabilities outside [0, 1]."
+        )
+
+    row_sums = probabilities.sum(axis=1)
+
+    if not np.allclose(
+        row_sums,
+        1.0,
+        atol=1e-5
+    ):
+        raise ValueError(
+            "Predicted probabilities do not sum to 1."
+        )
+
+    return probabilities
+
+
+# ---------------------------------------------------------
+# 6. Feature dictionary helpers.
+# ---------------------------------------------------------
+
+def _feature_description(feature, feature_dictionary=None):
+    """Resolve a plain-English description when one is available."""
+
+    if feature_dictionary is None:
+        return feature
+
+    if isinstance(feature_dictionary, dict):
+        value = feature_dictionary.get(feature, feature)
+
+        if pd.isna(value):
+            return feature
+
+        return str(value)
+
+    if isinstance(feature_dictionary, pd.DataFrame):
+
+        columns = {
+            str(column).strip().lower(): column
+            for column in feature_dictionary.columns
+        }
+
+        feature_column = next(
+            (
+                columns[name]
+                for name in [
+                    "feature",
+                    "feature_name",
+                    "column",
+                    "name"
+                ]
+                if name in columns
+            ),
+            None
+        )
+
+        description_column = next(
+            (
+                columns[name]
+                for name in [
+                    "description",
+                    "meaning",
+                    "plain_english",
+                    "explanation"
+                ]
+                if name in columns
+            ),
+            None
+        )
+
+        if (
+            feature_column is not None
+            and description_column is not None
+        ):
+
+            matches = feature_dictionary.loc[
+                feature_dictionary[feature_column].astype(str)
+                == str(feature),
+                description_column
+            ]
+
+            if len(matches) > 0 and pd.notna(matches.iloc[0]):
+                return str(matches.iloc[0])
+
+    return feature
+
+
+def _make_explanation(
+    features,
+    contributions,
+    method,
+    feature_dictionary=None
+):
+
+    contributions = np.asarray(
+        contributions,
+        dtype=float
+    ).reshape(-1)
+
+    if len(contributions) != len(features):
+        raise ValueError(
+            "Explanation length does not match the feature count."
+        )
+
+    explanation = pd.DataFrame({
+        "feature": list(features),
+        "contribution": contributions,
+        "absolute_contribution": np.abs(contributions)
+    })
+
+    explanation["description"] = [
+        _feature_description(
+            feature,
+            feature_dictionary
+        )
+        for feature in features
+    ]
+
+    explanation["method"] = method
+
+    return explanation.sort_values(
+        "absolute_contribution",
+        ascending=False
+    ).reset_index(drop=True)
+
+
+# ---------------------------------------------------------
+# 7. Logistic Regression local feature contributions.
+# ---------------------------------------------------------
+
+def explain_lr_scaled_record(
+    scaled_row,
+    pack,
+    task,
+    class_index,
+    feature_dictionary=None
+):
+    """
+    Explain an LR record using:
+        contribution = coefficient * scaled feature value.
+
+    Contributions describe the selected class's decision score,
+    not a direct probability percentage.
+    """
+
+    model_key = (
+        "model_binary"
+        if task == "binary"
+        else "model_multi"
+    )
+
+    model = pack[model_key]
+
+    if not hasattr(model, "coef_"):
+        raise NotImplementedError(
+            "This model does not expose Logistic Regression coefficients."
+        )
+
+    classes = list(model.classes_)
+
+    if class_index not in classes:
+        raise ValueError(
+            f"Class {class_index} is not available in the model."
+        )
+
+    class_position = classes.index(class_index)
+
+    if task == "binary" and model.coef_.shape[0] == 1:
+
+        coefficients = model.coef_[0]
+
+        if class_index == 0:
+            coefficients = -coefficients
+
+    else:
+
+        coefficients = model.coef_[class_position]
+
+    contributions = (
+        np.asarray(scaled_row).reshape(-1)
+        * np.asarray(coefficients).reshape(-1)
+    )
+
+    return _make_explanation(
+        pack["features"],
+        contributions,
+        "LR coefficient contribution",
+        feature_dictionary
+    )
+
+
+# ---------------------------------------------------------
+# 8. Random Forest / XGBoost TreeSHAP explanations.
+# ---------------------------------------------------------
+
+def _extract_tree_shap_values(
+    shap_values,
+    class_position,
+    number_of_classes,
+    number_of_features,
+    class_index
+):
+    """Normalize SHAP's different output formats into one feature vector."""
+
+    invert_binary_output = False
+
+    if hasattr(shap_values, "values"):
+        shap_values = shap_values.values
+
+    if isinstance(shap_values, list):
+
+        if len(shap_values) == number_of_classes:
+            values = np.asarray(
+                shap_values[class_position]
+            )
+
+        elif len(shap_values) == 1 and number_of_classes == 2:
+            values = np.asarray(shap_values[0])
+            invert_binary_output = (class_index == 0)
+
+        else:
+            raise ValueError(
+                "Unrecognized list-based SHAP output."
+            )
+
+    else:
+        values = np.asarray(shap_values)
+
+    if values.ndim == 3:
+
+        # Common modern SHAP shape:
+        # (samples, features, classes)
+        if (
+            values.shape[0] == 1
+            and values.shape[1] == number_of_features
+        ):
+
+            output_position = min(
+                class_position,
+                values.shape[2] - 1
+            )
+
+            contributions = values[
+                0,
+                :,
+                output_position
+            ]
+
+        # Alternative shape:
+        # (samples, classes, features)
+        elif (
+            values.shape[0] == 1
+            and values.shape[2] == number_of_features
+        ):
+
+            output_position = min(
+                class_position,
+                values.shape[1] - 1
+            )
+
+            contributions = values[
+                0,
+                output_position,
+                :
+            ]
+
+        # Alternative shape:
+        # (classes, samples, features)
+        elif (
+            values.shape[1] == 1
+            and values.shape[2] == number_of_features
+        ):
+
+            output_position = min(
+                class_position,
+                values.shape[0] - 1
+            )
+
+            contributions = values[
+                output_position,
+                0,
+                :
+            ]
+
+        else:
+            raise ValueError(
+                f"Unrecognized three-dimensional SHAP shape: "
+                f"{values.shape}"
+            )
+
+    elif values.ndim == 2:
+
+        if values.shape == (1, number_of_features):
+            contributions = values[0]
+
+        elif values.shape == (
+            number_of_classes,
+            number_of_features
+        ):
+            contributions = values[class_position]
+
+        elif values.shape == (
+            number_of_features,
+            number_of_classes
+        ):
+            contributions = values[:, class_position]
+
+        else:
+            raise ValueError(
+                f"Unrecognized two-dimensional SHAP shape: "
+                f"{values.shape}"
+            )
+
+    elif values.ndim == 1:
+
+        contributions = values
+
+        if number_of_classes == 2:
+            invert_binary_output = (class_index == 0)
+
+    else:
+        raise ValueError(
+            f"Unrecognized SHAP output shape: {values.shape}"
+        )
+
+    contributions = np.asarray(
+        contributions,
+        dtype=float
+    ).reshape(-1)
+
+    if len(contributions) != number_of_features:
+        raise ValueError(
+            "SHAP output does not match the number of features."
+        )
+
+    if invert_binary_output:
+        contributions = -contributions
+
+    return contributions
+
+
+def explain_tree_record(
+    scaled_row,
+    pack,
+    task,
+    class_index,
+    feature_dictionary=None
+):
+    """
+    Generate a local TreeSHAP explanation.
+
+    Intended for Random Forest and XGBoost classifiers.
+    """
+
+    try:
+        import shap
+    except ImportError as exc:
+        raise RuntimeError(
+            "The shap package is required for TreeSHAP explanations."
+        ) from exc
+
+    model_key = (
+        "model_binary"
+        if task == "binary"
+        else "model_multi"
+    )
+
+    model = pack[model_key]
+
+    if not hasattr(model, "classes_"):
+        raise NotImplementedError(
+            "The selected tree model does not expose classes_."
+        )
+
+    classes = list(model.classes_)
+
+    if class_index not in classes:
+        raise ValueError(
+            f"Class {class_index} is not available in the model."
+        )
+
+    class_position = classes.index(class_index)
+
+    X_one = pd.DataFrame(
+        [np.asarray(scaled_row).reshape(-1)],
+        columns=pack["features"]
+    )
+
+    cache_key = id(model)
+
+    if cache_key not in _TREE_EXPLAINER_CACHE:
+        _TREE_EXPLAINER_CACHE[cache_key] = (
+            shap.TreeExplainer(model)
+        )
+
+    explainer = _TREE_EXPLAINER_CACHE[cache_key]
+
+    try:
+        shap_values = explainer.shap_values(X_one)
+
+    except Exception as first_error:
+
+        try:
+            shap_values = explainer(X_one)
+
+        except Exception as second_error:
+            raise RuntimeError(
+                "TreeSHAP could not explain this model. "
+                f"First error: {first_error}; "
+                f"second error: {second_error}"
+            ) from second_error
+
+    contributions = _extract_tree_shap_values(
+        shap_values,
+        class_position,
+        len(classes),
+        len(pack["features"]),
+        class_index
+    )
+
+    return _make_explanation(
+        pack["features"],
+        contributions,
+        "TreeSHAP",
+        feature_dictionary
+    )
+
+
+# ---------------------------------------------------------
+# 9. CNN / MLP batch occlusion explanations.
+# ---------------------------------------------------------
+
+def explain_occlusion_record(
+    X_clean,
+    scaled_row,
+    pack,
+    task,
+    class_index,
+    feature_dictionary=None
+):
+    """
+    Explain one Keras record using feature occlusion.
+
+    Each feature is replaced individually with its training median.
+    All feature variants are evaluated in ONE model prediction call.
+
+    contribution =
+        original target-class probability
+        - probability after replacing the feature with its median.
+    """
+
+    if len(X_clean) != 1:
+        raise ValueError(
+            "Occlusion explanation expects exactly one record."
+        )
+
+    model_key = (
+        "model_binary"
+        if task == "binary"
+        else "model_multi"
+    )
+
+    model = pack[model_key]
+
+    features = list(pack["features"])
+    medians = _get_medians(pack, features)
+
+    # Original record prediction for the target class.
+    original_scaled = np.asarray(
+        scaled_row,
+        dtype=float
+    ).reshape(1, -1)
+
+    original_probabilities = predict_probabilities(
+        model,
+        original_scaled,
+        task,
+        pack
+    )
+
+    if class_index < 0 or class_index >= original_probabilities.shape[1]:
+        raise ValueError(
+            f"Invalid explanation class index: {class_index}"
+        )
+
+    base_probability = float(
+        original_probabilities[0, class_index]
+    )
+
+    # Create one altered record for each feature.
+    # Each altered row contains exactly one median replacement.
+    occluded = pd.concat(
+        [X_clean] * len(features),
+        ignore_index=True
+    )
+
+    for feature_position, feature in enumerate(features):
+
+        occluded.loc[
+            feature_position,
+            feature
+        ] = medians[feature]
+
+    # Transform all 55 variants together.
+    occluded_scaled = _scale_features(
+        occluded,
+        pack
+    )
+
+    # One batched model prediction call for all variants.
+    occluded_probabilities = predict_probabilities(
+        model,
+        occluded_scaled,
+        task,
+        pack
+    )
+
+    changed_probabilities = (
+        occluded_probabilities[:, class_index]
+    )
+
+    contributions = (
+        base_probability - changed_probabilities
+    )
+
+    return _make_explanation(
+        features,
+        contributions,
+        "Median-based feature occlusion",
+        feature_dictionary
+    )
+
+
+# ---------------------------------------------------------
+# 10. Shared local explanation dispatcher.
+# ---------------------------------------------------------
+
+def _explain_prepared_record(
+    X_clean,
+    scaled_row,
+    pack,
+    task,
+    class_index,
+    feature_dictionary=None
+):
+    """Select the explanation method from the exported model type."""
+
+    if task not in {"binary", "multiclass"}:
+        raise ValueError(
+            "Task must be 'binary' or 'multiclass'."
+        )
+
+    model_key = (
+        "model_binary"
+        if task == "binary"
+        else "model_multi"
+    )
+
+    model = pack[model_key]
+
+    # Logistic Regression.
+    if hasattr(model, "coef_"):
+
+        return explain_lr_scaled_record(
+            scaled_row,
+            pack,
+            task,
+            int(class_index),
+            feature_dictionary
+        )
+
+    # Tree models: Random Forest and XGBoost.
+    if pack["kind"] == "sklearn":
+
+        return explain_tree_record(
+            scaled_row,
+            pack,
+            task,
+            int(class_index),
+            feature_dictionary
+        )
+
+    # Keras models: CNN now, MLP when it arrives.
+    if pack["kind"] == "keras":
+
+        return explain_occlusion_record(
+            X_clean,
+            scaled_row,
+            pack,
+            task,
+            int(class_index),
+            feature_dictionary
+        )
+
+    raise NotImplementedError(
+        f"No explanation method is configured for {pack['kind']}."
+    )
+
+
+def explain_record(
+    record,
+    pack,
+    task="multiclass",
+    class_index=1,
+    feature_dictionary=None
+):
+    """
+    Generate a local explanation for exactly one input record.
+
+    The record must contain all exported feature columns.
+    """
+
+    if isinstance(record, pd.Series):
+        record = record.to_frame().T
+
+    if not isinstance(record, pd.DataFrame):
+        raise InputDataError(
+            "A local explanation requires a pandas DataFrame."
+        )
+
+    if len(record) != 1:
+        raise InputDataError(
+            "A local explanation requires exactly one record."
+        )
+
+    X_clean, _, _ = prepare_input_data(
+        record,
+        pack
+    )
+
+    X_scaled = _scale_features(
+        X_clean,
+        pack
+    )
+
+    return _explain_prepared_record(
+        X_clean,
+        X_scaled[0],
+        pack,
+        task,
+        int(class_index),
+        feature_dictionary
+    )
+
+
+# ---------------------------------------------------------
+# 11. Main model-independent prediction function.
+# ---------------------------------------------------------
+
+def predict_records(
+    dataframe,
+    pack,
+    threshold=0.50,
+    feature_dictionary=None,
+    explain_all=False
+):
+    """
+    Predict uploaded records using the selected model package.
+
+    Parameters:
+        dataframe:
+            Input CSV DataFrame.
+
+        pack:
+            Loaded standardized model export.
+
+        threshold:
+            Malware decision threshold, default 0.50.
+
+        feature_dictionary:
+            Optional mapping or DataFrame containing
+            feature descriptions.
+
+        explain_all:
+            False: predict all records and calculate explanations
+                   only when a record is selected in the app.
+
+            True: calculate local explanations for every record.
+                  This can be slower for CNN/MLP models.
+
+    Returns:
+        predictions
+        class_probabilities
+        explanations
+        cleaned_features
+        filled_values
+        n_records
+        processing_time_ms
+        mean_time_per_record_ms
+    """
+
+    try:
+        threshold = float(threshold)
+    except (TypeError, ValueError):
+        raise ValueError(
+            "The malware threshold must be a number."
+        )
+
+    if not np.isfinite(threshold) or not 0.0 <= threshold <= 1.0:
+        raise ValueError(
+            "The malware threshold must be between 0 and 1."
+        )
+
+    start_time = time.perf_counter()
+
+    # Input validation and median imputation.
+    X_clean, filled_count, original_data = prepare_input_data(
+        dataframe,
+        pack
+    )
+
+    # Feature scaling.
+    X_scaled = _scale_features(
+        X_clean,
+        pack
+    )
+
+    # Binary probabilities.
+    binary_probabilities = predict_probabilities(
+        pack["model_binary"],
+        X_scaled,
+        "binary",
+        pack
+    )
+
+    malware_probability = binary_probabilities[:, 1]
+
+    # Adjustable malware threshold.
+    malware_flags = (
+        malware_probability >= threshold
+    )
+
+    # Four-class probabilities for the record inspector.
+    multiclass_probabilities = predict_probabilities(
+        pack["model_multi"],
+        X_scaled,
+        "multiclass",
+        pack
+    )
+
+    labels_binary = list(pack["labels_binary"])
+    labels_multi = list(pack["labels_multi"])
+
+    predictions = []
+    explanations = []
+
+    for row_position in range(len(X_clean)):
+
+        is_malware = bool(
+            malware_flags[row_position]
+        )
+
+        if is_malware:
+
+            verdict = labels_binary[1]
+
+            # Select the most likely malware class,
+            # excluding Benign (class 0).
+            malware_class_probabilities = (
+                multiclass_probabilities[
+                    row_position,
+                    1:
+                ]
+            )
+
+            predicted_class = (
+                int(
+                    np.argmax(malware_class_probabilities)
+                ) + 1
+            )
+
+            predicted_type = labels_multi[predicted_class]
+
+            confidence = float(
+                multiclass_probabilities[
+                    row_position,
+                    predicted_class
+                ]
+            )
+
+            explanation_task = "multiclass"
+            explanation_class = predicted_class
+
+        else:
+
+            verdict = labels_binary[0]
+            predicted_class = 0
+            predicted_type = labels_multi[0]
+
+            confidence = float(
+                1.0 - malware_probability[row_position]
+            )
+
+            explanation_task = "binary"
+            explanation_class = 0
+
+        # -------------------------------------------------
+        # Calculate explanations only when requested.
+        #
+        # The Streamlit inspector can call explain_record()
+        # for the selected row instead of explaining an
+        # entire potentially large CSV.
+        # -------------------------------------------------
+
+        if explain_all:
+
+            explanation = _explain_prepared_record(
+                X_clean.iloc[[row_position]],
+                X_scaled[row_position],
+                pack,
+                explanation_task,
+                explanation_class,
+                feature_dictionary
+            )
+
+            top_three_text = ", ".join(
+                explanation.head(3)["description"].astype(str)
+            )
+
+            top_five = explanation.head(5)[
+                "description"
+            ].tolist()
+
+            explanations.append(explanation)
+
+        else:
+
+            explanation = None
+
+            top_three_text = (
+                "Select this record for local explanation"
+            )
+
+            top_five = []
+
+            explanations.append(None)
+
+        predictions.append({
+            "row_id": original_data.index[row_position],
+            "verdict": verdict,
+            "malware_probability": float(
+                malware_probability[row_position]
+            ),
+            "predicted_type": predicted_type,
+            "confidence": confidence,
+            "top_3_features": top_three_text,
+            "top_5_features": top_five
+        })
+
+    prediction_table = pd.DataFrame(
+        predictions
+    )
+
+    # Always expose the four multiclass probabilities.
+    probability_table = pd.DataFrame(
+        multiclass_probabilities,
+        columns=labels_multi,
+        index=original_data.index
+    )
+
+    probability_table.index.name = "row_id"
+
+    processing_time_ms = (
+        time.perf_counter() - start_time
+    ) * 1000
+
+    n_records = len(X_clean)
+
+    return {
+        "predictions": prediction_table,
+        "class_probabilities": probability_table,
+        "explanations": explanations,
+        "cleaned_features": X_clean,
+        "filled_values": filled_count,
+        "n_records": n_records,
+        "processing_time_ms": float(processing_time_ms),
+        "mean_time_per_record_ms": float(
+            processing_time_ms / n_records
+        ),
+        "explain_all": bool(explain_all)
+    }

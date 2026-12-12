@@ -1,0 +1,354 @@
+{
+  "splits": {
+    "val": {
+      "model": "rf",
+      "task": "multiclass",
+      "split": "val",
+      "note": "final model (seed 42)",
+      "n_rows": 8708,
+      "accuracy": 0.8525493798805696,
+      "macro_f1": 0.7773766342788367,
+      "macro_f1_ci95": [
+        0.7671499606629614,
+        0.787112637583256
+      ],
+      "weighted_f1": 0.8526252593669404,
+      "mcc": 0.7780433780112822,
+      "f1_malware": 0.999537251272559,
+      "malware_recall": 0.9993060374739764,
+      "false_negative_rate": 0.0006939625260235947,
+      "false_positive_rate": 0.00022805017103762827,
+      "roc_auc": 0.9603620018518124,
+      "per_class": {
+        "Benign": {
+          "precision": 0.999316161385913,
+          "recall": 0.9997719498289623,
+          "f1": 0.9995440036479708,
+          "support": 4385
+        },
+        "Ransomware": {
+          "precision": 0.6846531184302733,
+          "recall": 0.6846531184302733,
+          "f1": 0.6846531184302733,
+          "support": 1427
+        },
+        "Spyware": {
+          "precision": 0.7448907681465821,
+          "recall": 0.7195371000680735,
+          "f1": 0.731994459833795,
+          "support": 1469
+        },
+        "Trojan": {
+          "precision": 0.6820338983050848,
+          "recall": 0.7049754730203224,
+          "f1": 0.6933149552033081,
+          "support": 1427
+        }
+      },
+      "confusion_matrix": [
+        [
+          4384,
+          0,
+          1,
+          0
+        ],
+        [
+          0,
+          977,
+          213,
+          237
+        ],
+        [
+          2,
+          178,
+          1057,
+          232
+        ],
+        [
+          1,
+          272,
+          148,
+          1006
+        ]
+      ],
+      "train_time_s": 18.417627187000107,
+      "infer_time_s": 0.1222213280007054,
+      "infer_ms_per_record": 0.014035522278445728
+    },
+    "test": {
+      "model": "rf",
+      "task": "multiclass",
+      "split": "test",
+      "note": "final model one-time test (seed 42)",
+      "n_rows": 8683,
+      "accuracy": 0.84233559829552,
+      "macro_f1": 0.7612038366735011,
+      "macro_f1_ci95": [
+        0.7497309950868966,
+        0.7715800386825374
+      ],
+      "weighted_f1": 0.8423964431416833,
+      "mcc": 0.7623240301885482,
+      "f1_malware": 0.999650959860384,
+      "malware_recall": 0.9995346672871103,
+      "false_negative_rate": 0.00046533271288971617,
+      "false_positive_rate": 0.00022805017103762827,
+      "roc_auc": 0.9553063529852637,
+      "per_class": {
+        "Benign": {
+          "precision": 0.9995440036479708,
+          "recall": 0.9997719498289623,
+          "f1": 0.9996579637441568,
+          "support": 4385
+        },
+        "Ransomware": {
+          "precision": 0.6552207428170989,
+          "recall": 0.6584507042253521,
+          "f1": 0.6568317527221637,
+          "support": 1420
+        },
+        "Spyware": {
+          "precision": 0.7186392629340893,
+          "recall": 0.6940451745379876,
+          "f1": 0.7061281337047354,
+          "support": 1461
+        },
+        "Trojan": {
+          "precision": 0.6723783413296779,
+          "recall": 0.6923076923076923,
+          "f1": 0.6821974965229486,
+          "support": 1417
+        }
+      },
+      "confusion_matrix": [
+        [
+          4384,
+          0,
+          0,
+          1
+        ],
+        [
+          0,
+          935,
+          214,
+          271
+        ],
+        [
+          2,
+          239,
+          1014,
+          206
+        ],
+        [
+          0,
+          253,
+          183,
+          981
+        ]
+      ],
+      "train_time_s": 18.417627187000107,
+      "infer_time_s": 0.12435159899996506,
+      "infer_ms_per_record": 0.014321271334788098
+    },
+    "unseen_val": {
+      "model": "rf",
+      "task": "multiclass",
+      "split": "unseen_val",
+      "note": "unseen-family protocol (trained on u_train)",
+      "n_rows": 9936,
+      "accuracy": 0.7163848631239935,
+      "macro_f1": 0.6155069065905815,
+      "macro_f1_ci95": [
+        0.6062094976645168,
+        0.6252410761194179
+      ],
+      "weighted_f1": 0.705612995671444,
+      "mcc": 0.5993541931962311,
+      "f1_malware": 0.9938372303788291,
+      "malware_recall": 0.9877499549630697,
+      "false_negative_rate": 0.012250045036930283,
+      "false_positive_rate": 0.0,
+      "roc_auc": 0.8967877596558222,
+      "per_class": {
+        "Benign": {
+          "precision": 0.9847293959128677,
+          "recall": 1.0,
+          "f1": 0.992305951572754,
+          "support": 4385
+        },
+        "Ransomware": {
+          "precision": 0.48114630467571645,
+          "recall": 0.48211586901763226,
+          "f1": 0.48163059889280324,
+          "support": 1985
+        },
+        "Spyware": {
+          "precision": 0.4563706563706564,
+          "recall": 0.2957957957957958,
+          "f1": 0.35894321287579717,
+          "support": 1998
+        },
+        "Trojan": {
+          "precision": 0.538881309686221,
+          "recall": 0.7557397959183674,
+          "f1": 0.6291478630209716,
+          "support": 1568
+        }
+      },
+      "confusion_matrix": [
+        [
+          4385,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          957,
+          478,
+          550
+        ],
+        [
+          57,
+          886,
+          591,
+          464
+        ],
+        [
+          11,
+          146,
+          226,
+          1185
+        ]
+      ],
+      "train_time_s": 14.245466016000137,
+      "infer_time_s": 0.2506705489995511,
+      "infer_ms_per_record": 0.025228517411387992
+    },
+    "unseen_test": {
+      "model": "rf",
+      "task": "multiclass",
+      "split": "unseen_test",
+      "note": "unseen-family protocol one-time unseen_test",
+      "n_rows": 10859,
+      "accuracy": 0.639469564416613,
+      "macro_f1": 0.5364149587506888,
+      "macro_f1_ci95": [
+        0.5271896170001438,
+        0.5447450244741384
+      ],
+      "weighted_f1": 0.6362212515477581,
+      "mcc": 0.5001899181473027,
+      "f1_malware": 0.994564373349899,
+      "malware_recall": 0.9891875193080012,
+      "false_negative_rate": 0.010812480691998765,
+      "false_positive_rate": 0.0,
+      "roc_auc": 0.8445675677913457,
+      "per_class": {
+        "Benign": {
+          "precision": 0.9842873176206509,
+          "recall": 1.0,
+          "f1": 0.9920814479638009,
+          "support": 4385
+        },
+        "Ransomware": {
+          "precision": 0.3107476635514019,
+          "recall": 0.43811764705882356,
+          "f1": 0.3636008592071861,
+          "support": 2125
+        },
+        "Spyware": {
+          "precision": 0.57991513437058,
+          "recall": 0.5118601747815231,
+          "f1": 0.5437665782493368,
+          "support": 2403
+        },
+        "Trojan": {
+          "precision": 0.30924630924630925,
+          "recall": 0.20452209660842754,
+          "f1": 0.24621094958243117,
+          "support": 1946
+        }
+      },
+      "confusion_matrix": [
+        [
+          4385,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          931,
+          570,
+          624
+        ],
+        [
+          60,
+          848,
+          1230,
+          265
+        ],
+        [
+          10,
+          1217,
+          321,
+          398
+        ]
+      ],
+      "train_time_s": 14.245466016000137,
+      "infer_time_s": 0.3788149349993546,
+      "infer_ms_per_record": 0.03488488212536648
+    }
+  },
+  "params": {
+    "n_estimators": 100,
+    "max_depth": null,
+    "min_samples_leaf": 2,
+    "max_features": 0.3,
+    "max_samples": null,
+    "class_weight": null
+  },
+  "extra": {
+    "model_size_mb_multiclass": 10.587,
+    "seed_stability_seeds": [
+      42,
+      1,
+      2
+    ],
+    "val_macro_f1_per_seed": {
+      "42": 0.7773766342788367,
+      "1": 0.7823406266813043,
+      "2": 0.7811128803041815
+    },
+    "test_macro_f1_per_seed": {
+      "42": 0.7612038366735011,
+      "1": 0.7649992118156658,
+      "2": 0.7653135955653984
+    },
+    "val_macro_f1_mean": 0.7802767137547741,
+    "val_macro_f1_std": 0.002585475974883493,
+    "test_macro_f1_mean": 0.7638388813515218,
+    "test_macro_f1_std": 0.002287423141200077,
+    "train_macro_f1_seed42": 0.9809105550177745,
+    "train_val_macro_f1_gap_seed42": 0.20353392073893772,
+    "latency_val": {
+      "single_record_ms_mean": 34.681472255024346,
+      "single_record_ms_p95": 40.06337365003674
+    },
+    "export_path": "/content/drive/MyDrive/MemGuard0/out_rf/models/export_rf.joblib",
+    "export_size_mb": 10.685
+  },
+  "model": "rf",
+  "task": "multiclass",
+  "env": {
+    "python": "3.13.18",
+    "numpy": "2.4.6",
+    "pandas": "2.2.3",
+    "sklearn": "1.6.1",
+    "xgboost": "3.4.1",
+    "tensorflow": "2.21.0",
+    "shap": "0.54.1",
+    "umap": "0.5.12"
+  }
+}

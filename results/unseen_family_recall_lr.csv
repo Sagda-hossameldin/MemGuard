@@ -1,0 +1,13 @@
+model,task,split,family,n_rows,detected_as_malware_rate,correct_category_rate
+lr,binary,unseen_val,Ransomware_conti,1985,1.0,
+lr,binary,unseen_val,Spyware_cws,1998,1.0,
+lr,binary,unseen_val,Trojan_reconyc,1568,0.9942602040816326,
+lr,multiclass,unseen_val,Ransomware_conti,1985,1.0,0.28060453400503776
+lr,multiclass,unseen_val,Spyware_cws,1998,0.998998998998999,0.2577577577577578
+lr,multiclass,unseen_val,Trojan_reconyc,1568,0.9942602040816326,0.5931122448979592
+lr,binary,unseen_test,Ransomware_shade,2125,1.0,
+lr,binary,unseen_test,Spyware_transponder,2403,0.9750312109862672,
+lr,binary,unseen_test,Trojan_zeus,1946,1.0,
+lr,multiclass,unseen_test,Ransomware_shade,2125,0.9990588235294118,0.2847058823529412
+lr,multiclass,unseen_test,Spyware_transponder,2403,0.9750312109862672,0.3079483978360383
+lr,multiclass,unseen_test,Trojan_zeus,1946,1.0,0.4676258992805755

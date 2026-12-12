@@ -1,0 +1,253 @@
+{
+  "splits": {
+    "val": {
+      "model": "lr",
+      "task": "binary",
+      "split": "val",
+      "note": "",
+      "n_rows": 8708,
+      "accuracy": 0.9968994028479559,
+      "macro_f1": 0.996899279153223,
+      "macro_f1_ci95": [
+        0.9956361366064643,
+        0.9979325837431063
+      ],
+      "weighted_f1": 0.9968994185909219,
+      "mcc": 0.9937998467796597,
+      "f1_malware": 0.9968796949035017,
+      "malware_recall": 0.9976867915799214,
+      "false_negative_rate": 0.002313208420078649,
+      "false_positive_rate": 0.003876852907639681,
+      "roc_auc": 0.9999773690669963,
+      "per_class": {
+        "Benign": {
+          "precision": 0.9977158519872088,
+          "recall": 0.9961231470923603,
+          "f1": 0.9969188634029442,
+          "support": 4385
+        },
+        "Malware": {
+          "precision": 0.9960739030023095,
+          "recall": 0.9976867915799214,
+          "f1": 0.9968796949035017,
+          "support": 4323
+        }
+      },
+      "confusion_matrix": [
+        [
+          4368,
+          17
+        ],
+        [
+          10,
+          4313
+        ]
+      ],
+      "train_time_s": 0.5364470759996038,
+      "infer_time_s": 0.0012935559971083421,
+      "infer_ms_per_record": 0.0001485480015053218
+    },
+    "test": {
+      "model": "lr",
+      "task": "binary",
+      "split": "test",
+      "note": "",
+      "n_rows": 8683,
+      "accuracy": 0.9951629621098699,
+      "macro_f1": 0.9951624985355616,
+      "macro_f1_ci95": [
+        0.9936653701782356,
+        0.9965448889162032
+      ],
+      "weighted_f1": 0.9951629730175007,
+      "mcc": 0.9903251026865718,
+      "f1_malware": 0.9951151430565248,
+      "malware_recall": 0.9953466728711028,
+      "false_negative_rate": 0.004653327128897162,
+      "false_positive_rate": 0.005017103762827822,
+      "roc_auc": 0.9999440751790895,
+      "per_class": {
+        "Benign": {
+          "precision": 0.9954369153547798,
+          "recall": 0.9949828962371722,
+          "f1": 0.9952098540145985,
+          "support": 4385
+        },
+        "Malware": {
+          "precision": 0.9948837209302326,
+          "recall": 0.9953466728711028,
+          "f1": 0.9951151430565248,
+          "support": 4298
+        }
+      },
+      "confusion_matrix": [
+        [
+          4363,
+          22
+        ],
+        [
+          20,
+          4278
+        ]
+      ],
+      "train_time_s": 0.5364470759996038,
+      "infer_time_s": 0.003996456998720532,
+      "infer_ms_per_record": 0.00046026223640683315
+    },
+    "unseen_val": {
+      "model": "lr",
+      "task": "binary",
+      "split": "unseen_val",
+      "note": "Model refitted on u_train only; no unseen-family tuning.",
+      "n_rows": 9936,
+      "accuracy": 0.9973832528180354,
+      "macro_f1": 0.9973462034630762,
+      "macro_f1_ci95": [
+        0.996313971828782,
+        0.9982643836261295
+      ],
+      "weighted_f1": 0.9973830003522437,
+      "mcc": 0.9946937368556626,
+      "f1_malware": 0.9976597659765977,
+      "malware_recall": 0.9983786705098181,
+      "false_negative_rate": 0.0016213294901819492,
+      "false_positive_rate": 0.003876852907639681,
+      "roc_auc": 0.9999886200869434,
+      "per_class": {
+        "Benign": {
+          "precision": 0.997943797121316,
+          "recall": 0.9961231470923603,
+          "f1": 0.9970326409495549,
+          "support": 4385
+        },
+        "Malware": {
+          "precision": 0.9969418960244648,
+          "recall": 0.9983786705098181,
+          "f1": 0.9976597659765977,
+          "support": 5551
+        }
+      },
+      "confusion_matrix": [
+        [
+          4368,
+          17
+        ],
+        [
+          9,
+          5542
+        ]
+      ],
+      "train_time_s": null,
+      "infer_time_s": null,
+      "infer_ms_per_record": null
+    },
+    "unseen_test": {
+      "model": "lr",
+      "task": "binary",
+      "split": "unseen_test",
+      "note": "Model refitted on u_train only; no unseen-family tuning.",
+      "n_rows": 10859,
+      "accuracy": 0.9924486600976149,
+      "macro_f1": 0.9921693080932692,
+      "macro_f1_ci95": [
+        0.9903290423745243,
+        0.9937776661112692
+      ],
+      "weighted_f1": 0.9924538358051552,
+      "mcc": 0.9843647401686008,
+      "f1_malware": 0.9936483346243222,
+      "malware_recall": 0.9907321594068582,
+      "false_negative_rate": 0.009267840593141797,
+      "false_positive_rate": 0.005017103762827822,
+      "roc_auc": 0.9999065114065595,
+      "per_class": {
+        "Benign": {
+          "precision": 0.9864345466877685,
+          "recall": 0.9949828962371722,
+          "f1": 0.9906902815622162,
+          "support": 4385
+        },
+        "Malware": {
+          "precision": 0.9965817277812306,
+          "recall": 0.9907321594068582,
+          "f1": 0.9936483346243222,
+          "support": 6474
+        }
+      },
+      "confusion_matrix": [
+        [
+          4363,
+          22
+        ],
+        [
+          60,
+          6414
+        ]
+      ],
+      "train_time_s": null,
+      "infer_time_s": null,
+      "infer_ms_per_record": null
+    }
+  },
+  "params": {
+    "C": 0.001,
+    "penalty": "l2",
+    "solver": "lbfgs",
+    "class_weight": null,
+    "max_iter": 2000,
+    "random_state": 42,
+    "scaler": "QuantileTransformer",
+    "n_features": 55,
+    "model_params": {
+      "C": 0.001,
+      "class_weight": null,
+      "dual": false,
+      "fit_intercept": true,
+      "intercept_scaling": 1,
+      "l1_ratio": null,
+      "max_iter": 2000,
+      "multi_class": "deprecated",
+      "n_jobs": null,
+      "penalty": "l2",
+      "random_state": 42,
+      "solver": "lbfgs",
+      "tol": 0.0001,
+      "verbose": 0,
+      "warm_start": false
+    },
+    "scaler_fit_split": "u_train"
+  },
+  "extra": {
+    "model_size_mb": 0.001,
+    "model_file": "/content/drive/MyDrive/MemGuard/out_lr/models/lr_binary.joblib",
+    "converged": true,
+    "unseen_training_rows": 32198,
+    "unseen_scaler_fit_rows": 32198,
+    "a11_cpu_latency": {
+      "n_records": 200,
+      "binary": {
+        "single_record_ms_mean": 61.17693671991219,
+        "single_record_ms_p95": 108.70579380043637
+      },
+      "multiclass": {
+        "single_record_ms_mean": 26.88360010004544,
+        "single_record_ms_p95": 43.08403454997455
+      },
+      "local_explanation_mean_ms": 24.39802979970409,
+      "local_explanation_p95_ms": 33.33400690025883,
+      "explanation_method": "Multiclass coefficient multiplied by scaled feature value."
+    }
+  },
+  "model": "lr",
+  "task": "binary",
+  "env": {
+    "python": "3.13.18",
+    "numpy": "2.4.6",
+    "pandas": "2.2.3",
+    "sklearn": "1.6.1",
+    "xgboost": "3.4.1",
+    "tensorflow": "2.21.0",
+    "shap": "0.54.1",
+    "umap": "0.5.12"
+  }
+}

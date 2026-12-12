@@ -1,0 +1,160 @@
+{
+  "model": "xgb",
+  "task": "multiclass",
+  "splits": {
+    "val": {
+      "model": "xgb",
+      "task": "multiclass",
+      "split": "val",
+      "train_time_s": 122.12183676799941,
+      "accuracy": 0.8549609554432706,
+      "macro_f1": 0.7808815055797963,
+      "weighted_f1": 0.8548238775731145,
+      "mcc": 0.7816379211872866,
+      "f1_malware": 0.9990740740740741,
+      "malware_recall": 0.998380754105945,
+      "false_positive_rate": 0.00022805017103762827,
+      "false_negative_rate": 0.0016192458940550544,
+      "roc_auc": 0.9611396665569987,
+      "n_rows": 8708,
+      "note": "Final validation configuration, seed 42"
+    },
+    "test": {
+      "n_samples": 8683,
+      "accuracy": 0.8454451226534608,
+      "macro_f1": 0.7653989705831041,
+      "weighted_f1": 0.8453110312372257,
+      "macro_precision": 0.7654931382068983,
+      "macro_recall": 0.7655131477360213,
+      "MCC": 0.7670038223421624,
+      "f1_malware": 0.9998836532867946,
+      "malware_recall": 0.9997673336435552,
+      "FPR": 0.0,
+      "FNR": 0.00023266635644485808,
+      "ROC_AUC": 0.956455159612338,
+      "per_class": {
+        "Benign": {
+          "precision": 0.9997720018239854,
+          "recall": 1.0,
+          "f1": 0.9998859879147189,
+          "support": 4385
+        },
+        "Ransomware": {
+          "precision": 0.6727806309611152,
+          "recall": 0.645774647887324,
+          "f1": 0.65900107797341,
+          "support": 1420
+        },
+        "Spyware": {
+          "precision": 0.7204591492234976,
+          "recall": 0.730321697467488,
+          "f1": 0.7253569000679809,
+          "support": 1461
+        },
+        "Trojan": {
+          "precision": 0.6689607708189952,
+          "recall": 0.6859562455892732,
+          "f1": 0.6773519163763067,
+          "support": 1417
+        }
+      },
+      "confusion_matrix": [
+        [
+          4385,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          917,
+          229,
+          274
+        ],
+        [
+          1,
+          186,
+          1067,
+          207
+        ],
+        [
+          0,
+          260,
+          185,
+          972
+        ]
+      ],
+      "class_labels": [
+        "Benign",
+        "Ransomware",
+        "Spyware",
+        "Trojan"
+      ],
+      "macro_f1_ci95": {
+        "lower": 0.7549985060409078,
+        "upper": 0.7758406572374743,
+        "confidence_level": 0.95,
+        "method": "percentile bootstrap",
+        "repetitions": 1000
+      },
+      "split": "test",
+      "n_rows": 8683
+    },
+    "unseen_val": {
+      "model": "xgb",
+      "task": "multiclass",
+      "split": "unseen_val",
+      "n_rows": 9936,
+      "note": "Existing unseen-family evaluation result",
+      "accuracy": 0.7184983896940419,
+      "macro_f1": 0.6187638039038197,
+      "weighted_f1": 0.7078356538001419,
+      "mcc": 0.6023080879036892,
+      "f1_malware": 0.9929245283018868,
+      "malware_recall": 0.9859484777517564,
+      "roc_auc": 0.8901203260675062,
+      "train_time_s": 64.5665733270016,
+      "false_positive_rate": 0.0,
+      "false_negative_rate": 0.01405152224824356,
+      "best_iteration": 885
+    },
+    "unseen_test": {
+      "model": "xgb",
+      "task": "multiclass",
+      "split": "unseen_test",
+      "n_rows": 10859,
+      "note": "Existing unseen-family evaluation result",
+      "accuracy": 0.6434294133898149,
+      "macro_f1": 0.5372512923471306,
+      "weighted_f1": 0.6376718223903489,
+      "mcc": 0.505693804316618,
+      "f1_malware": 0.994564373349899,
+      "malware_recall": 0.9891875193080012,
+      "roc_auc": 0.84139140197939,
+      "train_time_s": 64.5665733270016,
+      "false_positive_rate": 0.0,
+      "false_negative_rate": 0.010812480691998765,
+      "best_iteration": 885
+    }
+  },
+  "params": {
+    "learning_rate": 0.02,
+    "max_depth": 8,
+    "subsample": 1.0,
+    "colsample_bytree": 0.85,
+    "min_child_weight": 3,
+    "gamma": 0.1,
+    "reg_alpha": 0.0,
+    "reg_lambda": 5,
+    "best_iteration": 1481,
+    "best_trees": 1482
+  },
+  "extra": {
+    "seed": 42,
+    "feature_count": 55,
+    "export_size_mb": 8.8039,
+    "validation_source": "results_xgb_multiclass_validation.json",
+    "test_source": "results_xgb_multiclass_test_seed42.json",
+    "unseen_source": "unseen_family_summary_xgb.json"
+  }
+}

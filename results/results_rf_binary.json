@@ -1,0 +1,242 @@
+{
+  "splits": {
+    "val": {
+      "model": "rf",
+      "task": "binary",
+      "split": "val",
+      "note": "final model (seed 42)",
+      "n_rows": 8708,
+      "accuracy": 0.9995406522737712,
+      "macro_f1": 0.999540627460265,
+      "macro_f1_ci95": [
+        0.9990808290916818,
+        1.0
+      ],
+      "weighted_f1": 0.9995406514983491,
+      "mcc": 0.9990813603836287,
+      "f1_malware": 0.999537251272559,
+      "malware_recall": 0.9993060374739764,
+      "false_negative_rate": 0.0006939625260235947,
+      "false_positive_rate": 0.00022805017103762827,
+      "roc_auc": 0.9999993669669089,
+      "per_class": {
+        "Benign": {
+          "precision": 0.999316161385913,
+          "recall": 0.9997719498289623,
+          "f1": 0.9995440036479708,
+          "support": 4385
+        },
+        "Malware": {
+          "precision": 0.9997685720897941,
+          "recall": 0.9993060374739764,
+          "f1": 0.999537251272559,
+          "support": 4323
+        }
+      },
+      "confusion_matrix": [
+        [
+          4384,
+          1
+        ],
+        [
+          3,
+          4320
+        ]
+      ],
+      "train_time_s": 17.269468303000394,
+      "infer_time_s": 0.06367501399927278,
+      "infer_ms_per_record": 0.007312243224537526
+    },
+    "test": {
+      "model": "rf",
+      "task": "binary",
+      "split": "test",
+      "note": "final model one-time test (seed 42)",
+      "n_rows": 8683,
+      "accuracy": 0.9996544972935621,
+      "macro_f1": 0.9996544601705223,
+      "macro_f1_ci95": [
+        0.9991938094989525,
+        1.0
+      ],
+      "weighted_f1": 0.9996544960561273,
+      "mcc": 0.9993091590540983,
+      "f1_malware": 0.9996508786221343,
+      "malware_recall": 0.9993020009306655,
+      "false_negative_rate": 0.0006979990693345743,
+      "false_positive_rate": 0.0,
+      "roc_auc": 1.0,
+      "per_class": {
+        "Benign": {
+          "precision": 0.9993163172288059,
+          "recall": 1.0,
+          "f1": 0.9996580417189103,
+          "support": 4385
+        },
+        "Malware": {
+          "precision": 1.0,
+          "recall": 0.9993020009306655,
+          "f1": 0.9996508786221343,
+          "support": 4298
+        }
+      },
+      "confusion_matrix": [
+        [
+          4385,
+          0
+        ],
+        [
+          3,
+          4295
+        ]
+      ],
+      "train_time_s": 17.269468303000394,
+      "infer_time_s": 0.06005821700000524,
+      "infer_ms_per_record": 0.00691675883911151
+    },
+    "unseen_val": {
+      "model": "rf",
+      "task": "binary",
+      "split": "unseen_val",
+      "note": "unseen-family protocol (trained on u_train)",
+      "n_rows": 9936,
+      "accuracy": 0.9922504025764896,
+      "macro_f1": 0.9921561788499733,
+      "macro_f1_ci95": [
+        0.9905360706785716,
+        0.9938900634174065
+      ],
+      "weighted_f1": 0.9922570648601826,
+      "mcc": 0.984434439666493,
+      "f1_malware": 0.993015873015873,
+      "malware_recall": 0.9861286254728878,
+      "false_negative_rate": 0.013871374527112233,
+      "false_positive_rate": 0.0,
+      "roc_auc": 0.9999996302555324,
+      "per_class": {
+        "Benign": {
+          "precision": 0.9827431645002241,
+          "recall": 1.0,
+          "f1": 0.9912964846840737,
+          "support": 4385
+        },
+        "Malware": {
+          "precision": 1.0,
+          "recall": 0.9861286254728878,
+          "f1": 0.993015873015873,
+          "support": 5551
+        }
+      },
+      "confusion_matrix": [
+        [
+          4385,
+          0
+        ],
+        [
+          77,
+          5474
+        ]
+      ],
+      "train_time_s": 6.743889174999822,
+      "infer_time_s": 0.07726168400040478,
+      "infer_ms_per_record": 0.007775934380072946
+    },
+    "unseen_test": {
+      "model": "rf",
+      "task": "binary",
+      "split": "unseen_test",
+      "note": "unseen-family protocol one-time unseen_test",
+      "n_rows": 10859,
+      "accuracy": 0.9935537342296712,
+      "macro_f1": 0.99332291065685,
+      "macro_f1_ci95": [
+        0.9918031871153064,
+        0.9947484245497011
+      ],
+      "weighted_f1": 0.9935617370281346,
+      "mcc": 0.9867343766199181,
+      "f1_malware": 0.994564373349899,
+      "malware_recall": 0.9891875193080012,
+      "false_negative_rate": 0.010812480691998765,
+      "false_positive_rate": 0.0,
+      "roc_auc": 0.9979721006647413,
+      "per_class": {
+        "Benign": {
+          "precision": 0.9842873176206509,
+          "recall": 1.0,
+          "f1": 0.9920814479638009,
+          "support": 4385
+        },
+        "Malware": {
+          "precision": 1.0,
+          "recall": 0.9891875193080012,
+          "f1": 0.994564373349899,
+          "support": 6474
+        }
+      },
+      "confusion_matrix": [
+        [
+          4385,
+          0
+        ],
+        [
+          70,
+          6404
+        ]
+      ],
+      "train_time_s": 6.743889174999822,
+      "infer_time_s": 0.07635539900002186,
+      "infer_ms_per_record": 0.00703153135648051
+    }
+  },
+  "params": {
+    "n_estimators": 100,
+    "max_depth": null,
+    "min_samples_leaf": 2,
+    "max_features": 0.3,
+    "max_samples": null,
+    "class_weight": null
+  },
+  "extra": {
+    "model_size_mb_binary": 0.099,
+    "seed_stability_seeds": [
+      42,
+      1,
+      2
+    ],
+    "val_macro_f1_per_seed": {
+      "42": 0.999540627460265,
+      "1": 0.999655471172252,
+      "2": 0.999655471172252
+    },
+    "test_macro_f1_per_seed": {
+      "42": 0.9996544601705223,
+      "1": 0.9997696406606545,
+      "2": 0.9997696406606545
+    },
+    "val_macro_f1_mean": 0.999617189934923,
+    "val_macro_f1_std": 6.63050480304306e-05,
+    "test_macro_f1_mean": 0.9997312471639438,
+    "test_macro_f1_std": 6.649948698325369e-05,
+    "train_macro_f1_seed42": 0.9999507690937078,
+    "train_val_macro_f1_gap_seed42": 0.00041014163344288423,
+    "latency_val": {
+      "single_record_ms_mean": 35.3780652949672,
+      "single_record_ms_p95": 38.89875984978062
+    },
+    "export_path": "/content/drive/MyDrive/MemGuard0/out_rf/models/export_rf.joblib",
+    "export_size_mb": 10.685
+  },
+  "model": "rf",
+  "task": "binary",
+  "env": {
+    "python": "3.13.18",
+    "numpy": "2.4.6",
+    "pandas": "2.2.3",
+    "sklearn": "1.6.1",
+    "xgboost": "3.4.1",
+    "tensorflow": "2.21.0",
+    "shap": "0.54.1",
+    "umap": "0.5.12"
+  }
+}

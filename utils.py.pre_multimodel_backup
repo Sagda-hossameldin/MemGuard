@@ -1,0 +1,773 @@
+
+"""
+MemGuard Streamlit application utilities.
+
+This module provides:
+- Trusted model-export loading.
+- CSV input validation.
+- Missing and infinite value handling.
+- Feature scaling.
+- Binary and multiclass predictions.
+- Logistic Regression local explanations.
+
+User-uploaded files are treated as CSV data only.
+Model packages are loaded exclusively from the application's own files.
+"""
+
+import os
+import time
+
+import joblib
+import numpy as np
+import pandas as pd
+
+
+class InputDataError(ValueError):
+    """Raised when an uploaded CSV cannot be processed safely."""
+
+
+# ---------------------------------------------------------
+# 1. Load a trusted model export.
+# ---------------------------------------------------------
+
+def load_model_export(export_path):
+    """
+    Load a model package from the application's own models folder.
+
+    Supports:
+    - sklearn models stored inside the export package.
+    - Keras models stored beside their export package.
+    """
+
+    if not os.path.isfile(export_path):
+        raise FileNotFoundError(
+            f"Model export was not found: {export_path}"
+        )
+
+    pack = joblib.load(export_path)
+
+    required_keys = {
+        "name",
+        "kind",
+        "features",
+        "medians",
+        "scaler",
+        "labels_binary",
+        "labels_multi",
+        "model_binary",
+        "model_multi",
+        "keras_files",
+        "env"
+    }
+
+    missing = required_keys - set(pack.keys())
+
+    if missing:
+        raise ValueError(
+            f"Model export is missing keys: {sorted(missing)}"
+        )
+
+    if pack["kind"] == "keras":
+
+        try:
+            import tensorflow as tf
+        except ImportError as exc:
+            raise RuntimeError(
+                "TensorFlow is required to load this Keras model."
+            ) from exc
+
+        export_folder = os.path.dirname(export_path)
+        keras_files = pack.get("keras_files") or {}
+
+        for task, key in [
+            ("binary", "model_binary"),
+            ("multiclass", "model_multi")
+        ]:
+
+            filename = keras_files.get(task)
+
+            if not filename:
+                raise ValueError(
+                    f"Missing Keras filename for {task}."
+                )
+
+            model_path = os.path.join(
+                export_folder,
+                filename
+            )
+
+            if not os.path.isfile(model_path):
+                raise FileNotFoundError(
+                    f"Keras model file not found: {model_path}"
+                )
+
+            pack[key] = tf.keras.models.load_model(
+                model_path
+            )
+
+    elif pack["kind"] != "sklearn":
+
+        raise ValueError(
+            f"Unsupported model kind: {pack['kind']}"
+        )
+
+    if pack["model_binary"] is None:
+        raise ValueError("Binary model is missing.")
+
+    if pack["model_multi"] is None:
+        raise ValueError("Multiclass model is missing.")
+
+    return pack
+
+
+# ---------------------------------------------------------
+# 2. Convert exported medians into a feature-indexed Series.
+# ---------------------------------------------------------
+
+def _get_medians(pack, features):
+
+    medians = pack.get("medians")
+
+    if isinstance(medians, dict):
+        values = pd.Series(medians, dtype=float)
+
+    elif isinstance(medians, pd.Series):
+        values = medians.astype(float)
+
+    elif isinstance(medians, (list, tuple, np.ndarray)):
+
+        if len(medians) != len(features):
+            raise ValueError(
+                "The number of medians does not match the features."
+            )
+
+        values = pd.Series(
+            medians,
+            index=features,
+            dtype=float
+        )
+
+    else:
+        raise ValueError(
+            "Unsupported medians format in model export."
+        )
+
+    values = values.reindex(features)
+
+    if values.isna().any():
+        missing = values[values.isna()].index.tolist()
+
+        raise ValueError(
+            f"Missing training medians for: {missing}"
+        )
+
+    if not np.isfinite(values.to_numpy()).all():
+        raise ValueError(
+            "The exported training medians contain invalid values."
+        )
+
+    return values
+
+
+# ---------------------------------------------------------
+# 3. Validate CSV columns and prepare feature values.
+# ---------------------------------------------------------
+
+def prepare_input_data(dataframe, pack):
+    """
+    Validate and prepare uploaded records.
+
+    Returns:
+        X_clean: numeric DataFrame in the exported feature order.
+        filled_count: number of missing/infinite values filled.
+        original_data: copy of the uploaded DataFrame.
+
+    Extra columns such as Class, Category and Filename are ignored.
+    """
+
+    if not isinstance(dataframe, pd.DataFrame):
+        raise InputDataError(
+            "The uploaded file could not be read as a CSV table."
+        )
+
+    if dataframe.empty:
+        raise InputDataError(
+            "The file has no rows"
+        )
+
+    original_data = dataframe.copy()
+
+    # Remove whitespace around column names.
+    original_data.columns = [
+        str(column).strip()
+        for column in original_data.columns
+    ]
+
+    # Detect duplicate columns after stripping whitespace.
+    duplicated = original_data.columns[
+        original_data.columns.duplicated()
+    ].tolist()
+
+    if duplicated:
+        raise InputDataError(
+            "Duplicate column names found after removing whitespace: "
+            + ", ".join(duplicated)
+        )
+
+    features = list(pack["features"])
+
+    # Identify missing required features.
+    missing = [
+        feature
+        for feature in features
+        if feature not in original_data.columns
+    ]
+
+    if missing:
+        raise InputDataError(
+            "Missing required feature columns: "
+            + ", ".join(missing)
+        )
+
+    # Select only required features and preserve their order.
+    X = original_data.loc[:, features].copy()
+
+    # Convert feature columns to numeric values.
+    for feature in features:
+
+        column = X[feature]
+
+        # Empty strings and whitespace-only strings are missing values.
+        column = column.replace(
+            r"^\s*$",
+            np.nan,
+            regex=True
+        )
+
+        converted = pd.to_numeric(
+            column,
+            errors="coerce"
+        )
+
+        invalid_text = column.notna() & converted.isna()
+
+        if invalid_text.any():
+            raise InputDataError(
+                f"Column '{feature}' contains text or non-numeric values."
+            )
+
+        X[feature] = converted
+
+    # Treat positive and negative infinity as missing values.
+    X = X.replace(
+        [np.inf, -np.inf],
+        np.nan
+    )
+
+    filled_count = int(X.isna().sum().sum())
+
+    # Replace missing values using Member 1's training medians.
+    medians = _get_medians(pack, features)
+
+    X_clean = X.fillna(medians)
+
+    if X_clean.isna().any().any():
+        raise InputDataError(
+            "Some missing values could not be filled."
+        )
+
+    return X_clean, filled_count, original_data
+
+
+# ---------------------------------------------------------
+# 4. Transform the feature matrix for the selected model.
+# ---------------------------------------------------------
+
+def _scale_features(X, pack):
+
+    scaler = pack.get("scaler")
+
+    if scaler is None:
+        return X.to_numpy(dtype=float)
+
+    # Keep the DataFrame and feature names for sklearn scalers.
+    X_scaled = scaler.transform(X)
+
+    return np.asarray(X_scaled, dtype=float)
+
+
+def _prepare_model_input(X_scaled, model, kind):
+
+    # CNN models may require three-dimensional input.
+    if kind == "keras":
+
+        input_shape = getattr(model, "input_shape", None)
+
+        if isinstance(input_shape, list):
+            input_shape = input_shape[0]
+
+        if input_shape is not None and len(input_shape) == 3:
+
+            return X_scaled.reshape(
+                X_scaled.shape[0],
+                X_scaled.shape[1],
+                1
+            )
+
+    return X_scaled
+
+
+# ---------------------------------------------------------
+# 5. Obtain model probabilities.
+# ---------------------------------------------------------
+
+def _predict_raw(model, X, kind):
+
+    if kind == "keras":
+        return np.asarray(
+            model.predict(X, verbose=0),
+            dtype=float
+        )
+
+    if not hasattr(model, "predict_proba"):
+        raise ValueError(
+            "The selected sklearn model does not provide predict_proba()."
+        )
+
+    return np.asarray(
+        model.predict_proba(X),
+        dtype=float
+    )
+
+
+def _reorder_sklearn_probabilities(
+    model,
+    probabilities,
+    number_of_classes
+):
+    """
+    Arrange sklearn probability columns by integer class label.
+    """
+
+    ordered = np.zeros(
+        (len(probabilities), number_of_classes),
+        dtype=float
+    )
+
+    for column_index, class_value in enumerate(model.classes_):
+
+        class_index = int(class_value)
+
+        if class_index < 0 or class_index >= number_of_classes:
+            raise ValueError(
+                f"Unexpected model class: {class_value}"
+            )
+
+        ordered[:, class_index] = probabilities[:, column_index]
+
+    return ordered
+
+
+def predict_probabilities(model, X, task, pack):
+
+    kind = pack["kind"]
+
+    labels = (
+        pack["labels_binary"]
+        if task == "binary"
+        else pack["labels_multi"]
+    )
+
+    number_of_classes = len(labels)
+
+    model_input = _prepare_model_input(
+        X,
+        model,
+        kind
+    )
+
+    raw = _predict_raw(
+        model,
+        model_input,
+        kind
+    )
+
+    if kind == "sklearn":
+
+        probabilities = _reorder_sklearn_probabilities(
+            model,
+            raw,
+            number_of_classes
+        )
+
+    else:
+
+        if task == "binary" and raw.ndim == 2 and raw.shape[1] == 1:
+
+            positive = raw[:, 0]
+
+            probabilities = np.column_stack([
+                1.0 - positive,
+                positive
+            ])
+
+        elif raw.ndim == 2 and raw.shape[1] == number_of_classes:
+
+            probabilities = raw
+
+        else:
+            raise ValueError(
+                f"Unexpected Keras probability shape for {task}: "
+                f"{raw.shape}"
+            )
+
+    # Verify the probability output.
+    if not np.isfinite(probabilities).all():
+        raise ValueError(
+            "The model returned non-finite probabilities."
+        )
+
+    if (probabilities < -1e-7).any() or (
+        probabilities > 1.0 + 1e-7
+    ).any():
+        raise ValueError(
+            "The model returned probabilities outside [0, 1]."
+        )
+
+    row_sums = probabilities.sum(axis=1)
+
+    if not np.allclose(row_sums, 1.0, atol=1e-5):
+        raise ValueError(
+            "Predicted probabilities do not sum to 1."
+        )
+
+    return probabilities
+
+
+# ---------------------------------------------------------
+# 6. Logistic Regression local feature contributions.
+# ---------------------------------------------------------
+
+def explain_lr_scaled_record(
+    scaled_row,
+    pack,
+    task,
+    class_index,
+    feature_dictionary=None
+):
+    """
+    Explain one LR record using:
+        contribution = coefficient * scaled feature value.
+
+    Contributions explain the selected class's decision score,
+    not a direct probability percentage.
+    """
+
+    model_key = (
+        "model_binary"
+        if task == "binary"
+        else "model_multi"
+    )
+
+    model = pack[model_key]
+
+    if not hasattr(model, "coef_"):
+        raise NotImplementedError(
+            "This model's local explanation method has not "
+            "yet been configured."
+        )
+
+    classes = list(model.classes_)
+
+    if class_index not in classes:
+        raise ValueError(
+            f"Class {class_index} is not available in the model."
+        )
+
+    class_position = classes.index(class_index)
+
+    if task == "binary" and model.coef_.shape[0] == 1:
+
+        # sklearn binary Logistic Regression has one coefficient row,
+        # representing the positive class.
+        coefficients = model.coef_[0]
+
+        if class_index == 0:
+            coefficients = -coefficients
+
+    else:
+        coefficients = model.coef_[class_position]
+
+    contributions = (
+        np.asarray(scaled_row).reshape(-1) *
+        np.asarray(coefficients).reshape(-1)
+    )
+
+    features = list(pack["features"])
+
+    explanation = pd.DataFrame({
+        "feature": features,
+        "contribution": contributions,
+        "absolute_contribution": np.abs(contributions)
+    })
+
+    if feature_dictionary:
+
+        explanation["description"] = (
+            explanation["feature"]
+            .map(feature_dictionary)
+            .fillna(explanation["feature"])
+        )
+
+    else:
+        explanation["description"] = explanation["feature"]
+
+    explanation = explanation.sort_values(
+        "absolute_contribution",
+        ascending=False
+    ).reset_index(drop=True)
+
+    return explanation
+
+
+# ---------------------------------------------------------
+# 7. Explain one input record.
+# ---------------------------------------------------------
+
+def explain_record(
+    record,
+    pack,
+    task="multiclass",
+    class_index=1,
+    feature_dictionary=None
+):
+    """
+    Generate a local explanation for one record.
+
+    The record must contain the exported feature columns.
+    """
+
+    X_clean, _, _ = prepare_input_data(
+        record,
+        pack
+    )
+
+    X_scaled = _scale_features(
+        X_clean,
+        pack
+    )
+
+    if pack["kind"] != "sklearn":
+        raise NotImplementedError(
+            "The local explanation method for this model "
+            "will be added with its model-specific integration."
+        )
+
+    return explain_lr_scaled_record(
+        X_scaled[0],
+        pack,
+        task,
+        int(class_index),
+        feature_dictionary
+    )
+
+
+# ---------------------------------------------------------
+# 8. Main model-independent prediction function.
+# ---------------------------------------------------------
+
+def predict_records(
+    dataframe,
+    pack,
+    threshold=0.50,
+    feature_dictionary=None
+):
+    """
+    Predict uploaded records using the selected model package.
+
+    Returns a dictionary containing:
+        predictions
+        class_probabilities
+        explanations
+        filled_values
+        n_records
+        processing_time_ms
+
+    The binary model decides Benign/Malware.
+    The multiclass model identifies the malware category.
+    """
+
+    if not 0.0 <= float(threshold) <= 1.0:
+        raise ValueError(
+            "The malware threshold must be between 0 and 1."
+        )
+
+    start_time = time.perf_counter()
+
+    # Validate and prepare input records.
+    X_clean, filled_count, original_data = prepare_input_data(
+        dataframe,
+        pack
+    )
+
+    # Apply the exported scaler.
+    X_scaled = _scale_features(
+        X_clean,
+        pack
+    )
+
+    # Binary probabilities.
+    binary_probabilities = predict_probabilities(
+        pack["model_binary"],
+        X_scaled,
+        "binary",
+        pack
+    )
+
+    malware_probability = binary_probabilities[:, 1]
+
+    # Apply the adjustable malware threshold.
+    malware_flags = malware_probability >= float(threshold)
+
+    # Multiclass probabilities.
+    multiclass_probabilities = predict_probabilities(
+        pack["model_multi"],
+        X_scaled,
+        "multiclass",
+        pack
+    )
+
+    labels_binary = list(pack["labels_binary"])
+    labels_multi = list(pack["labels_multi"])
+
+    predictions = []
+    explanations = []
+
+    for row_position in range(len(X_clean)):
+
+        # Select the predicted verdict.
+        is_malware = bool(malware_flags[row_position])
+
+        if is_malware:
+
+            verdict = labels_binary[1]
+
+            # Select the most likely malware class among classes 1, 2, 3.
+            malware_class_probabilities = (
+                multiclass_probabilities[row_position, 1:]
+            )
+
+            predicted_class = (
+                int(np.argmax(malware_class_probabilities)) + 1
+            )
+
+            predicted_type = labels_multi[predicted_class]
+
+            confidence = float(
+                multiclass_probabilities[
+                    row_position,
+                    predicted_class
+                ]
+            )
+
+            explanation_task = "multiclass"
+            explanation_class = predicted_class
+
+        else:
+
+            verdict = labels_binary[0]
+            predicted_class = 0
+            predicted_type = labels_multi[0]
+
+            confidence = float(
+                1.0 - malware_probability[row_position]
+            )
+
+            explanation_task = "binary"
+            explanation_class = 0
+
+        # Generate the local LR explanation where supported.
+        if pack["kind"] == "sklearn" and hasattr(
+            pack["model_multi"], "coef_"
+        ):
+
+            if explanation_task == "binary":
+                explanation = explain_lr_scaled_record(
+                    X_scaled[row_position],
+                    pack,
+                    "binary",
+                    explanation_class,
+                    feature_dictionary
+                )
+
+            else:
+                explanation = explain_lr_scaled_record(
+                    X_scaled[row_position],
+                    pack,
+                    "multiclass",
+                    explanation_class,
+                    feature_dictionary
+                )
+
+            top_three = explanation.head(3)
+            top_five = explanation.head(5)
+
+            top_three_text = ", ".join(
+                top_three["description"].astype(str).tolist()
+            )
+
+        else:
+
+            explanation = pd.DataFrame(
+                columns=[
+                    "feature",
+                    "contribution",
+                    "absolute_contribution",
+                    "description"
+                ]
+            )
+
+            top_five = explanation
+            top_three_text = "Explanation pending for this model"
+
+        explanations.append(explanation)
+
+        predictions.append({
+            "row_id": original_data.index[row_position],
+            "verdict": verdict,
+            "malware_probability": float(
+                malware_probability[row_position]
+            ),
+            "predicted_type": predicted_type,
+            "confidence": confidence,
+            "top_3_features": top_three_text,
+            "top_5_features": top_five["description"].tolist()
+        })
+
+    prediction_table = pd.DataFrame(predictions)
+
+    # Attach four-class probability columns for the inspector.
+    probability_table = pd.DataFrame(
+        multiclass_probabilities,
+        columns=labels_multi,
+        index=original_data.index
+    )
+
+    probability_table.index.name = "row_id"
+
+    processing_time_ms = (
+        time.perf_counter() - start_time
+    ) * 1000
+
+    return {
+        "predictions": prediction_table,
+        "class_probabilities": probability_table,
+        "explanations": explanations,
+        "cleaned_features": X_clean,
+        "filled_values": filled_count,
+        "n_records": len(X_clean),
+        "processing_time_ms": float(processing_time_ms),
+        "mean_time_per_record_ms": float(
+            processing_time_ms / len(X_clean)
+        )
+    }

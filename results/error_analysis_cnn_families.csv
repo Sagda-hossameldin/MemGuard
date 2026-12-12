@@ -1,0 +1,17 @@
+family,n,accuracy,most_common_wrong_label
+Ransomware_ako,300,0.233,Spyware
+Ransomware_pysa,248,0.298,Spyware
+Ransomware_conti,295,0.349,Trojan
+Ransomware_shade,318,0.362,Spyware
+Ransomware_maze,259,0.367,Spyware
+Trojan_zeus,291,0.392,Spyware
+Spyware_180solutions,299,0.448,Trojan
+Trojan_emotet,297,0.465,Ransomware
+Trojan_scar,300,0.59,Spyware
+Spyware_cws,299,0.622,Trojan
+Spyware_gator,297,0.64,Trojan
+Trojan_refroso,299,0.645,Spyware
+Trojan_reconyc,230,0.709,Ransomware
+Spyware_transponder,358,0.749,Ransomware
+Spyware_tibs,208,0.822,Ransomware
+Benign,4385,0.999,Trojan

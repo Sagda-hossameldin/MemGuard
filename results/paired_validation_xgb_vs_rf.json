@@ -1,0 +1,20 @@
+{
+  "comparison": "XGBoost vs Random Forest",
+  "task": "multiclass",
+  "split": "standard_validation",
+  "n_paired_records": 8708,
+  "xgb_macro_f1": 0.7808815055797963,
+  "rf_macro_f1": 0.7773766342788367,
+  "macro_f1_difference_xgb_minus_rf": 0.0035048713009595556,
+  "bootstrap_repetitions": 2000,
+  "bootstrap_seed": 42,
+  "paired_bootstrap_ci95": [
+    -0.003691245820716618,
+    0.010663606170085159
+  ],
+  "mcnemar_xgb_correct_rf_wrong": 243,
+  "mcnemar_rf_correct_xgb_wrong": 222,
+  "mcnemar_exact_p_value": 0.35369082814519187,
+  "macro_f1_conclusion": "No statistically clear difference in macro-F1 between XGBoost and Random Forest.",
+  "mcnemar_conclusion": "No statistically significant difference in overall paired classification correctness."
+}

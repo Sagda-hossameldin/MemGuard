@@ -1,0 +1,231 @@
+{
+  "splits": {
+    "val": {
+      "model": "mlp",
+      "task": "binary",
+      "split": "val",
+      "note": "delivered Part-1 model, config chosen by val loss",
+      "n_rows": 8708,
+      "accuracy": 0.9994258153422141,
+      "macro_f1": 0.9994257871651508,
+      "macro_f1_ci95": [
+        0.9988516010738308,
+        0.9998851321554669
+      ],
+      "weighted_f1": 0.9994258158041331,
+      "mcc": 0.9988516006927853,
+      "f1_malware": 0.99942176477391,
+      "malware_recall": 0.9995373583159842,
+      "false_negative_rate": 0.0004626416840157298,
+      "false_positive_rate": 0.0006841505131128849,
+      "roc_auc": 0.9999982064062422,
+      "per_class": {
+        "Benign": {
+          "precision": 0.9995437956204379,
+          "recall": 0.9993158494868871,
+          "f1": 0.9994298095563918,
+          "support": 4385
+        },
+        "Malware": {
+          "precision": 0.9993061979648473,
+          "recall": 0.9995373583159842,
+          "f1": 0.99942176477391,
+          "support": 4323
+        }
+      },
+      "confusion_matrix": [
+        [
+          4382,
+          3
+        ],
+        [
+          2,
+          4321
+        ]
+      ],
+      "train_time_s": null,
+      "infer_time_s": 0.4476941030006856,
+      "infer_ms_per_record": 0.05141181706484676
+    },
+    "test": {
+      "model": "mlp",
+      "task": "binary",
+      "split": "test",
+      "note": "delivered Part-1 model, config chosen by val loss",
+      "n_rows": 8683,
+      "accuracy": 0.9995393297247495,
+      "macro_f1": 0.9995392834725175,
+      "macro_f1_ci95": [
+        0.9990785080008432,
+        0.9998848324072052
+      ],
+      "weighted_f1": 0.9995393297247495,
+      "mcc": 0.999078566945035,
+      "f1_malware": 0.9995346672871103,
+      "malware_recall": 0.9995346672871103,
+      "false_negative_rate": 0.00046533271288971617,
+      "false_positive_rate": 0.00045610034207525655,
+      "roc_auc": 0.9997683948356028,
+      "per_class": {
+        "Benign": {
+          "precision": 0.9995438996579248,
+          "recall": 0.9995438996579248,
+          "f1": 0.9995438996579248,
+          "support": 4385
+        },
+        "Malware": {
+          "precision": 0.9995346672871103,
+          "recall": 0.9995346672871103,
+          "f1": 0.9995346672871103,
+          "support": 4298
+        }
+      },
+      "confusion_matrix": [
+        [
+          4383,
+          2
+        ],
+        [
+          2,
+          4296
+        ]
+      ],
+      "train_time_s": null,
+      "infer_time_s": 0.2689057679999678,
+      "infer_ms_per_record": 0.030969223540247354
+    },
+    "unseen_val": {
+      "model": "mlp",
+      "task": "binary",
+      "split": "unseen_val",
+      "note": "Separate unseen-family MLP trained on u_train; early stopping on u_es.",
+      "n_rows": 9936,
+      "accuracy": 0.9931561996779388,
+      "macro_f1": 0.9930715909757916,
+      "macro_f1_ci95": [
+        0.9914540535175359,
+        0.9947037917567578
+      ],
+      "weighted_f1": 0.9931614395611321,
+      "mcc": 0.9862385190529449,
+      "f1_malware": 0.9938372303788291,
+      "malware_recall": 0.9877499549630697,
+      "false_negative_rate": 0.012250045036930283,
+      "false_positive_rate": 0.0,
+      "roc_auc": 0.994231308441451,
+      "per_class": {
+        "Benign": {
+          "precision": 0.9847293959128677,
+          "recall": 1.0,
+          "f1": 0.992305951572754,
+          "support": 4385
+        },
+        "Malware": {
+          "precision": 1.0,
+          "recall": 0.9877499549630697,
+          "f1": 0.9938372303788291,
+          "support": 5551
+        }
+      },
+      "confusion_matrix": [
+        [
+          4385,
+          0
+        ],
+        [
+          68,
+          5483
+        ]
+      ],
+      "train_time_s": 123.02698167199924,
+      "infer_time_s": 0.6739918479979679,
+      "infer_ms_per_record": 0.0678333180352222
+    },
+    "unseen_test": {
+      "model": "mlp",
+      "task": "binary",
+      "split": "unseen_test",
+      "note": "Separate unseen-family MLP trained on u_train; early stopping on u_es.",
+      "n_rows": 10859,
+      "accuracy": 0.9944746293397182,
+      "macro_f1": 0.9942747447650742,
+      "macro_f1_ci95": [
+        0.9928632852482255,
+        0.9956147616492561
+      ],
+      "weighted_f1": 0.9944805401699195,
+      "mcc": 0.9886146604751662,
+      "f1_malware": 0.9953445065176909,
+      "malware_recall": 0.9907321594068582,
+      "false_negative_rate": 0.009267840593141797,
+      "false_positive_rate": 0.0,
+      "roc_auc": 0.9988300540113264,
+      "per_class": {
+        "Benign": {
+          "precision": 0.9865016872890888,
+          "recall": 1.0,
+          "f1": 0.9932049830124575,
+          "support": 4385
+        },
+        "Malware": {
+          "precision": 1.0,
+          "recall": 0.9907321594068582,
+          "f1": 0.9953445065176909,
+          "support": 6474
+        }
+      },
+      "confusion_matrix": [
+        [
+          4385,
+          0
+        ],
+        [
+          60,
+          6414
+        ]
+      ],
+      "train_time_s": 123.02698167199924,
+      "infer_time_s": 0.584521553999366,
+      "infer_ms_per_record": 0.05382830407950696
+    }
+  },
+  "params": {
+    "hidden": [
+      128,
+      64
+    ],
+    "dropout": [
+      0.4,
+      0.4
+    ],
+    "batch": 64,
+    "scaler": "standard",
+    "hidden_layers": [
+      128,
+      64
+    ],
+    "batch_size": 64,
+    "learning_rate": 0.001,
+    "class_weights": false
+  },
+  "extra": {
+    "model_size_mb": 0.206,
+    "n_input_features": 55,
+    "training_protocol": "unseen-family",
+    "training_rows": 32198,
+    "early_stopping_rows": 6903,
+    "training_time_s": 123.02698167199924
+  },
+  "model": "mlp",
+  "task": "binary",
+  "env": {
+    "python": "3.13.18",
+    "numpy": "2.4.6",
+    "pandas": "2.2.3",
+    "sklearn": "1.6.1",
+    "xgboost": "3.4.1",
+    "tensorflow": "2.21.0",
+    "shap": "0.54.1",
+    "umap": "0.5.12"
+  }
+}

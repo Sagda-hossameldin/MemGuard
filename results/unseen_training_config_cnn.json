@@ -1,0 +1,16 @@
+{
+  "model": "cnn",
+  "protocol": "unseen-family",
+  "seed": 42,
+  "training_rows": 32198,
+  "early_stopping_rows": 6903,
+  "unseen_validation_rows": 9936,
+  "batch_size": 512,
+  "maximum_epochs": 100,
+  "early_stopping_patience": 6,
+  "class_weight_mode": "none",
+  "class_weight_source": "saved results parameters",
+  "class_weight_used": null,
+  "binary_train_time_s": 496.3366621760015,
+  "multiclass_train_time_s": 349.8766671049998
+}

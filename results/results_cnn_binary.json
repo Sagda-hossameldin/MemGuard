@@ -1,0 +1,278 @@
+{
+  "splits": {
+    "val": {
+      "model": "cnn",
+      "task": "binary",
+      "split": "val",
+      "note": "",
+      "n_rows": 8708,
+      "accuracy": 0.9977032613688562,
+      "macro_f1": 0.9977030954982096,
+      "macro_f1_ci95": [
+        0.9967832187493262,
+        0.9986219186006723
+      ],
+      "weighted_f1": 0.9977032344709135,
+      "mcc": 0.9954099808326801,
+      "f1_malware": 0.9976835765577947,
+      "malware_recall": 0.9962988665278741,
+      "false_negative_rate": 0.0037011334721258385,
+      "false_positive_rate": 0.0009122006841505131,
+      "roc_auc": 0.99994846055584,
+      "per_class": {
+        "Benign": {
+          "precision": 0.9963611553331817,
+          "recall": 0.9990877993158495,
+          "f1": 0.9977226144386244,
+          "support": 4385
+        },
+        "Malware": {
+          "precision": 0.9990721410345628,
+          "recall": 0.9962988665278741,
+          "f1": 0.9976835765577947,
+          "support": 4323
+        }
+      },
+      "confusion_matrix": [
+        [
+          4381,
+          4
+        ],
+        [
+          16,
+          4307
+        ]
+      ],
+      "train_time_s": 184.94366253499993,
+      "infer_time_s": 1.4403360070000417,
+      "infer_ms_per_record": 0.16540376745521837
+    },
+    "test": {
+      "model": "cnn",
+      "task": "binary",
+      "split": "test",
+      "note": "",
+      "n_rows": 8683,
+      "accuracy": 0.9972359783484971,
+      "macro_f1": 0.9972356043211551,
+      "macro_f1_ci95": [
+        0.9961980521267748,
+        0.9982723256838012
+      ],
+      "weighted_f1": 0.9972359265031231,
+      "mcc": 0.9944763950032398,
+      "f1_malware": 0.9972034490794687,
+      "malware_recall": 0.9955793392275477,
+      "false_negative_rate": 0.004420660772452303,
+      "false_positive_rate": 0.0011402508551881414,
+      "roc_auc": 0.9999733640796042,
+      "per_class": {
+        "Benign": {
+          "precision": 0.9956808365537623,
+          "recall": 0.9988597491448119,
+          "f1": 0.9972677595628415,
+          "support": 4385
+        },
+        "Malware": {
+          "precision": 0.9988328664799253,
+          "recall": 0.9955793392275477,
+          "f1": 0.9972034490794687,
+          "support": 4298
+        }
+      },
+      "confusion_matrix": [
+        [
+          4380,
+          5
+        ],
+        [
+          19,
+          4279
+        ]
+      ],
+      "train_time_s": 184.94366253499993,
+      "infer_time_s": 0.9593341899999359,
+      "infer_ms_per_record": 0.11048418634111896
+    },
+    "unseen_val": {
+      "model": "cnn",
+      "task": "binary",
+      "split": "unseen_val",
+      "note": "",
+      "n_rows": 9936,
+      "accuracy": 0.9984903381642513,
+      "macro_f1": 0.9984698041192187,
+      "macro_f1_ci95": [
+        0.9976539127487739,
+        0.9991816587676972
+      ],
+      "weighted_f1": 0.9984906057669233,
+      "mcc": 0.9969442839864799,
+      "f1_malware": 0.9986470641291603,
+      "malware_recall": 0.9972977841830301,
+      "false_negative_rate": 0.0027022158169699153,
+      "false_positive_rate": 0.0,
+      "roc_auc": 0.9999983566912554,
+      "per_class": {
+        "Benign": {
+          "precision": 0.9965909090909091,
+          "recall": 1.0,
+          "f1": 0.9982925441092771,
+          "support": 4385
+        },
+        "Malware": {
+          "precision": 1.0,
+          "recall": 0.9972977841830301,
+          "f1": 0.9986470641291603,
+          "support": 5551
+        }
+      },
+      "confusion_matrix": [
+        [
+          4385,
+          0
+        ],
+        [
+          15,
+          5536
+        ]
+      ],
+      "train_time_s": null,
+      "infer_time_s": null,
+      "infer_ms_per_record": null
+    },
+    "unseen_test": {
+      "model": "cnn",
+      "task": "binary",
+      "split": "unseen_test",
+      "note": "",
+      "n_rows": 10859,
+      "accuracy": 0.9942904503177088,
+      "macro_f1": 0.99408390292391,
+      "macro_f1_ci95": [
+        0.9925543589796096,
+        0.9955269736623602
+      ],
+      "weighted_f1": 0.9942965581755835,
+      "mcc": 0.9882329638445382,
+      "f1_malware": 0.9951893234016139,
+      "malware_recall": 0.9905776953969725,
+      "false_negative_rate": 0.009422304603027495,
+      "false_positive_rate": 0.00022805017103762827,
+      "roc_auc": 0.9991810413304829,
+      "per_class": {
+        "Benign": {
+          "precision": 0.9862767154105737,
+          "recall": 0.9997719498289623,
+          "f1": 0.9929784824462061,
+          "support": 4385
+        },
+        "Malware": {
+          "precision": 0.9998440910508263,
+          "recall": 0.9905776953969725,
+          "f1": 0.9951893234016139,
+          "support": 6474
+        }
+      },
+      "confusion_matrix": [
+        [
+          4384,
+          1
+        ],
+        [
+          61,
+          6413
+        ]
+      ],
+      "train_time_s": null,
+      "infer_time_s": null,
+      "infer_ms_per_record": null
+    }
+  },
+  "params": {
+    "filters": [
+      64,
+      128
+    ],
+    "kernel": 3,
+    "dropout": 0.2,
+    "lr": 0.0005,
+    "scaler": "quantile",
+    "batch_size": 512,
+    "max_epochs": 100,
+    "patience": 6,
+    "seed": 42,
+    "class_weight": "none"
+  },
+  "extra": {
+    "model_size_mb": 0.46,
+    "n_params": 34049,
+    "train_time_s": 184.94366253499993,
+    "epochs": 15,
+    "seed_study": {
+      "val_macro_f1_mean": 0.9985835881875,
+      "val_macro_f1_std": 0.0008147903738610562,
+      "val_accuracy_mean": 0.998583677844128,
+      "val_accuracy_std": 0.0008147219665362352,
+      "val_f1_malware_mean": 0.9985723560954605,
+      "val_f1_malware_std": 0.0008223316353182195,
+      "val_macro_f1_per_seed": {
+        "42": 0.9977,
+        "1": 0.9987,
+        "2": 0.9993
+      },
+      "test_macro_f1_mean": 0.9988481775611261,
+      "test_macro_f1_std": 0.001401271013063162,
+      "test_accuracy_mean": 0.9988483243118736,
+      "test_accuracy_std": 0.0014010739445578873,
+      "test_f1_malware_mean": 0.9988352041244193,
+      "test_f1_malware_std": 0.0014179194293245981,
+      "test_macro_f1_per_seed": {
+        "42": 0.9972,
+        "1": 0.9995,
+        "2": 0.9998
+      }
+    },
+    "latency": {
+      "runtime": "CPU",
+      "binary": {
+        "predict_api": {
+          "single_record_ms_mean": 159.04933210009403,
+          "single_record_ms_p95": 371.42868325026933
+        },
+        "direct_call": {
+          "single_record_ms_mean": 45.68866914487444,
+          "single_record_ms_p95": 62.05431154794496
+        }
+      },
+      "multiclass": {
+        "predict_api": {
+          "single_record_ms_mean": 120.71601778992772,
+          "single_record_ms_p95": 179.09830154821972
+        },
+        "direct_call": {
+          "single_record_ms_mean": 46.18413046489877,
+          "single_record_ms_p95": 61.41782984741439
+        }
+      },
+      "prediction_plus_occlusion_ms": {
+        "mean": 83.23896525034797,
+        "p95": 86.20362654946804,
+        "max": 100.1595929992618
+      }
+    },
+    "latency_runtime": "CPU"
+  },
+  "model": "cnn",
+  "task": "binary",
+  "env": {
+    "python": "3.13.18",
+    "numpy": "2.4.6",
+    "pandas": "2.2.3",
+    "sklearn": "1.6.1",
+    "xgboost": "3.4.1",
+    "tensorflow": "2.21.0",
+    "shap": "0.54.1",
+    "umap": "0.5.12"
+  }
+}

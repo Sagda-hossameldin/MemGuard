@@ -1,0 +1,1125 @@
+
+"""
+MemGuard - Memory Forensics Malware Detection Application.
+
+The Detect page supports:
+- Logistic Regression
+- Random Forest
+- 1D-CNN
+- XGBoost and MLP when their exports become available.
+
+User uploads are accepted as CSV files only.
+Uploaded data is processed in memory and is not saved.
+"""
+
+import os
+import sys
+import io
+
+import numpy as np
+import pandas as pd
+import streamlit as st
+
+from sklearn.metrics import (
+    accuracy_score,
+    f1_score,
+    confusion_matrix
+)
+
+# ---------------------------------------------------------
+# 1. Application paths and model configuration.
+# ---------------------------------------------------------
+
+APP_DIR = os.path.dirname(os.path.abspath(__file__))
+
+sys.path.insert(0, APP_DIR)
+
+from utils import (
+    InputDataError,
+    load_model_export,
+    predict_records,
+    explain_record,
+    explain_records_top_features
+)
+
+MODELS_DIR = os.path.join(APP_DIR, "models")
+
+MAX_UPLOAD_MB = 20
+MAX_UPLOAD_BYTES = MAX_UPLOAD_MB * 1024 * 1024
+MAX_ROWS = 50000
+
+CLASS_NAMES = [
+    "Benign",
+    "Ransomware",
+    "Spyware",
+    "Trojan"
+]
+
+MODEL_OPTIONS = [
+    ("Logistic Regression", "lr"),
+    ("Random Forest", "rf"),
+    ("XGBoost", "xgb"),
+    ("MLP", "mlp"),
+    ("1D-CNN", "cnn")
+]
+
+
+# ---------------------------------------------------------
+# 2. Streamlit page configuration.
+# ---------------------------------------------------------
+
+st.set_page_config(
+    page_title="MemGuard | Memory Forensics Detection",
+    page_icon="🛡️",
+    layout="wide"
+)
+
+
+# ---------------------------------------------------------
+# 3. Trusted model loading.
+# ---------------------------------------------------------
+
+def get_model_export_path(model_key):
+    """
+    Resolve a model export using known application filenames.
+    No uploaded file can define or change a model path.
+    """
+
+    filenames = [
+        f"export_{model_key}.joblib"
+    ]
+
+    if model_key == "xgb":
+        filenames.append("export_xgboost.joblib")
+
+    for filename in filenames:
+
+        path = os.path.join(
+            MODELS_DIR,
+            filename
+        )
+
+        if os.path.isfile(path):
+            return path
+
+    raise FileNotFoundError(
+        f"The {model_key.upper()} model export is not available yet."
+    )
+
+
+@st.cache_resource(show_spinner="Loading trusted model...")
+def get_model_pack(model_key):
+    """Load and cache a trusted application model."""
+
+    export_path = get_model_export_path(model_key)
+
+    return load_model_export(export_path)
+
+
+# ---------------------------------------------------------
+# 4. Feature dictionary loading.
+# ---------------------------------------------------------
+
+@st.cache_data(show_spinner=False)
+def load_feature_dictionary():
+    """
+    Load Member 1's feature dictionary when available.
+
+    Until that file is delivered, feature codes remain visible
+    as their fallback descriptions.
+    """
+
+    path = os.path.join(
+        APP_DIR,
+        "feature_dictionary.csv"
+    )
+
+    if not os.path.isfile(path):
+        return None
+
+    dictionary = pd.read_csv(path)
+
+    if dictionary.empty:
+        return None
+
+    return dictionary
+
+
+# ---------------------------------------------------------
+# 5. Uploaded CSV reading and safety checks.
+# ---------------------------------------------------------
+
+def read_uploaded_csv(uploaded_file):
+    """
+    Read CSV content in memory only.
+
+    The uploaded file is never loaded as a pickle or executed.
+    """
+
+    if uploaded_file is None:
+        return None
+
+    if uploaded_file.size > MAX_UPLOAD_BYTES:
+        raise InputDataError(
+            f"The uploaded file exceeds the {MAX_UPLOAD_MB} MB limit."
+        )
+
+    raw_bytes = uploaded_file.getvalue()
+
+    if not raw_bytes:
+        raise InputDataError(
+            "The file has no rows"
+        )
+
+    try:
+
+        dataframe = pd.read_csv(
+            io.BytesIO(raw_bytes),
+            nrows=MAX_ROWS + 1
+        )
+
+    except pd.errors.EmptyDataError as exc:
+
+        raise InputDataError(
+            "The file has no rows"
+        ) from exc
+
+    except (
+        pd.errors.ParserError,
+        UnicodeDecodeError
+    ) as exc:
+
+        raise InputDataError(
+            "The CSV file could not be read. "
+            "Please check its format and encoding."
+        ) from exc
+
+    except Exception as exc:
+
+        raise InputDataError(
+            "The uploaded file could not be processed as a CSV."
+        ) from exc
+
+    if dataframe.empty:
+        raise InputDataError(
+            "The file has no rows"
+        )
+
+    if len(dataframe) > MAX_ROWS:
+        raise InputDataError(
+            f"The file exceeds the {MAX_ROWS:,}-record limit."
+        )
+
+    return dataframe
+
+
+# ---------------------------------------------------------
+# 6. Convert uploaded labels into MemGuard class names.
+# ---------------------------------------------------------
+
+def normalize_evaluation_label(value):
+    """
+    Convert numeric IDs, main categories and detailed family names
+    into Benign / Ransomware / Spyware / Trojan.
+
+    Examples:
+        0                    -> Benign
+        Ransomware-Shade     -> Ransomware
+        Spyware-Transponder  -> Spyware
+        Trojan-Zeus          -> Trojan
+    """
+
+    if pd.isna(value):
+        return None
+
+    if isinstance(value, (int, np.integer)):
+        numeric_value = int(value)
+
+        if 0 <= numeric_value <= 3:
+            return CLASS_NAMES[numeric_value]
+
+        return None
+
+    if isinstance(value, (float, np.floating)):
+
+        if np.isfinite(value) and float(value).is_integer():
+
+            numeric_value = int(value)
+
+            if 0 <= numeric_value <= 3:
+                return CLASS_NAMES[numeric_value]
+
+        return None
+
+    text = str(value).strip().lower()
+
+    if not text:
+        return None
+
+    if text in {"malware", "malicious"}:
+        return "Malware"
+
+    if text in {"benign", "clean"}:
+        return "Benign"
+
+    # Handle detailed family labels and normalized family names.
+    main_category = (
+        text.replace("_", "-")
+        .split("-", 1)[0]
+        .strip()
+    )
+
+    mapping = {
+        "benign": "Benign",
+        "ransomware": "Ransomware",
+        "spyware": "Spyware",
+        "trojan": "Trojan"
+    }
+
+    return mapping.get(main_category)
+
+
+# ---------------------------------------------------------
+# 7. Optional evaluation against uploaded labels.
+# ---------------------------------------------------------
+
+def render_uploaded_evaluation(
+    dataframe,
+    predictions
+):
+    """
+    Calculate optional accuracy, macro-F1 and confusion matrix.
+
+    Category is preferred because it contains the detailed
+    family label. Class is used when Category is unavailable.
+    """
+
+    target_column = None
+
+    for candidate in [
+        "Category",
+        "Class",
+        "category"
+    ]:
+
+        if candidate in dataframe.columns:
+            target_column = candidate
+            break
+
+    if target_column is None:
+        return
+
+    true_labels = dataframe[
+        target_column
+    ].map(normalize_evaluation_label)
+
+    valid_mask = true_labels.notna()
+
+    if not valid_mask.any():
+
+        st.warning(
+            f"The '{target_column}' column does not contain "
+            "recognized MemGuard class labels."
+        )
+
+        return
+
+    true_valid = true_labels[valid_mask].astype(str)
+
+    # Explicit Benign/Malware labels indicate binary evaluation.
+    binary_mode = "Malware" in set(true_valid)
+
+    if binary_mode:
+
+        # When explicit Malware appears, all malware-family
+        # labels are grouped into the binary Malware category.
+        y_true = true_valid.map(
+            lambda value: (
+                "Benign" if value == "Benign" else "Malware"
+            )
+        )
+
+        y_pred = predictions.loc[
+            valid_mask,
+            "verdict"
+        ].astype(str)
+
+        labels = ["Benign", "Malware"]
+        task_name = "Binary evaluation"
+
+    else:
+
+        valid_class_mask = true_valid.isin(CLASS_NAMES)
+
+        original_positions = np.flatnonzero(
+            valid_mask.to_numpy()
+        )
+
+        selected_positions = original_positions[
+            valid_class_mask.to_numpy()
+        ]
+
+        if len(selected_positions) == 0:
+            st.warning(
+                "No recognized four-class labels were found."
+            )
+            return
+
+        y_true = true_valid.loc[
+            true_valid.index[valid_class_mask]
+        ]
+
+        y_pred = predictions.loc[
+            selected_positions,
+            "predicted_type"
+        ].astype(str)
+
+        # Align predictions and targets using positional rows.
+        y_true = y_true.reset_index(drop=True)
+        y_pred = y_pred.reset_index(drop=True)
+
+        labels = CLASS_NAMES
+        task_name = "Four-class evaluation"
+
+    if len(y_true) != len(y_pred):
+        st.warning(
+            "Evaluation was skipped because the target and "
+            "prediction lengths do not match."
+        )
+        return
+
+    accuracy = accuracy_score(
+        y_true,
+        y_pred
+    )
+
+    macro_f1 = f1_score(
+        y_true,
+        y_pred,
+        labels=labels,
+        average="macro",
+        zero_division=0
+    )
+
+    matrix = confusion_matrix(
+        y_true,
+        y_pred,
+        labels=labels
+    )
+
+    st.subheader("Evaluation against uploaded labels")
+
+    st.caption(
+        f"{task_name} | Target column: {target_column} | "
+        f"Evaluated records: {len(y_true):,}"
+    )
+
+    if (~valid_mask).any():
+        st.warning(
+            f"{int((~valid_mask).sum())} rows contained "
+            "unrecognized or missing target labels and were excluded."
+        )
+
+    metric_col1, metric_col2 = st.columns(2)
+
+    metric_col1.metric(
+        "Accuracy",
+        f"{accuracy:.4f}"
+    )
+
+    metric_col2.metric(
+        "Macro-F1",
+        f"{macro_f1:.4f}"
+    )
+
+    st.markdown("**Confusion matrix**")
+
+    matrix_df = pd.DataFrame(
+        matrix,
+        index=[f"Actual {label}" for label in labels],
+        columns=[f"Predicted {label}" for label in labels]
+    )
+
+    st.dataframe(
+        matrix_df,
+        use_container_width=True
+    )
+
+
+# ---------------------------------------------------------
+# 8. Detect page.
+# ---------------------------------------------------------
+
+def render_detect_page():
+
+    st.header("Memory Forensics Detection")
+
+    st.write(
+        "Upload a CSV containing memory-forensics features "
+        "to detect benign or potentially malicious records."
+    )
+
+    st.caption(
+        "Only CSV files are accepted. User-uploaded data is "
+        "processed in memory and is not saved by this application."
+    )
+
+    # -----------------------------------------------------
+    # Model selection.
+    # -----------------------------------------------------
+
+    available_models = []
+
+    for display_name, model_key in MODEL_OPTIONS:
+
+        try:
+            get_model_export_path(model_key)
+            available_models.append(
+                (display_name, model_key)
+            )
+
+        except FileNotFoundError:
+            continue
+
+    if not available_models:
+
+        st.error(
+            "No model exports are currently available."
+        )
+        return
+
+    model_labels = [
+        item[0]
+        for item in available_models
+    ]
+
+    selected_model_label = st.sidebar.selectbox(
+        "Detection model",
+        options=model_labels,
+        index=0,
+        key="detect_model"
+    )
+
+    selected_model_key = dict(
+        available_models
+    )[selected_model_label]
+
+    # -----------------------------------------------------
+    # Malware threshold.
+    # -----------------------------------------------------
+
+    threshold = st.sidebar.slider(
+        "Malware threshold",
+        min_value=0.0,
+        max_value=1.0,
+        value=0.50,
+        step=0.01,
+        format="%.2f",
+        key="malware_threshold"
+    )
+
+    st.sidebar.caption(
+        "A record is classified as Malware when its "
+        "predicted malware probability is at least the threshold."
+    )
+
+    # -----------------------------------------------------
+    # CSV upload.
+    # -----------------------------------------------------
+
+    uploaded_file = st.file_uploader(
+        "Upload a memory-forensics CSV",
+        type=["csv"],
+        key="detect_csv",
+        help=(
+            f"Maximum file size: {MAX_UPLOAD_MB} MB. "
+            f"Maximum number of records: {MAX_ROWS:,}."
+        )
+    )
+
+    if uploaded_file is None:
+
+        st.info(
+            "Upload a CSV to begin detection. "
+            "The sample_records.csv file in the app folder "
+            "can be used for a demonstration."
+        )
+
+        return
+
+    # -----------------------------------------------------
+    # Read and validate the uploaded file.
+    # -----------------------------------------------------
+
+    try:
+
+        uploaded_dataframe = read_uploaded_csv(
+            uploaded_file
+        )
+
+    except InputDataError as exc:
+
+        st.error(str(exc))
+        return
+
+    except Exception:
+
+        st.error(
+            "The uploaded CSV could not be read."
+        )
+        return
+
+    st.success(
+        f"CSV loaded: {len(uploaded_dataframe):,} records."
+    )
+
+    # -----------------------------------------------------
+    # Load the selected trusted model.
+    # -----------------------------------------------------
+
+    try:
+
+        model_pack = get_model_pack(
+            selected_model_key
+        )
+
+    except Exception as exc:
+
+        st.error(
+            f"The selected model could not be loaded: {exc}"
+        )
+        return
+
+    # -----------------------------------------------------
+    # Run predictions using the shared utility function.
+    # -----------------------------------------------------
+
+    try:
+
+        with st.spinner(
+            f"Analyzing records using {selected_model_label}..."
+        ):
+
+            feature_dictionary = load_feature_dictionary()
+
+            result = predict_records(
+                uploaded_dataframe,
+                model_pack,
+                threshold=threshold,
+                feature_dictionary=feature_dictionary,
+                explain_all=False
+            )
+
+            # Generate the top-three local features for every record.
+            # The utility selects LR, TreeSHAP or CNN occlusion
+            # according to the selected model package.
+
+            top_features = explain_records_top_features(
+                result["cleaned_features"],
+                result["predictions"],
+                result["class_probabilities"],
+                model_pack,
+                feature_dictionary=feature_dictionary,
+                top_k=3
+            )
+
+            # Keep prediction and explanation rows aligned.
+            if len(top_features) != len(result["predictions"]):
+                raise ValueError(
+                    "Top-feature explanations do not match prediction rows."
+                )
+
+            result["predictions"]["top_3_features"] = (
+                top_features["top_3_features"].to_numpy()
+            )
+
+    except InputDataError as exc:
+
+        st.error(str(exc))
+        return
+
+    except Exception as exc:
+
+        st.error(
+            "Prediction could not be completed. "
+            "Please check the file and selected model. "
+            f"Details: {exc}"
+        )
+
+        return
+
+    predictions = result["predictions"].copy()
+
+    # -----------------------------------------------------
+    # Summary KPIs.
+    # -----------------------------------------------------
+
+    st.divider()
+
+    st.subheader("Detection summary")
+
+    n_records = result["n_records"]
+
+    n_flagged = int(
+        (predictions["verdict"] == model_pack["labels_binary"][1]).sum()
+    )
+
+    flagged_percentage = (
+        100.0 * n_flagged / n_records
+    )
+
+    mean_time_ms = result["mean_time_per_record_ms"]
+
+    col1, col2, col3, col4 = st.columns(4)
+
+    col1.metric(
+        "Records analyzed",
+        f"{n_records:,}"
+    )
+
+    col2.metric(
+        "Flagged as malware",
+        f"{flagged_percentage:.2f}%"
+    )
+
+    col3.metric(
+        "Mean prediction time / record",
+        f"{mean_time_ms:.2f} ms"
+    )
+
+    col4.metric(
+        "Missing/infinite values filled",
+        f"{result['filled_values']:,}",
+        help=(
+            "Number of NaN, positive infinity and negative "
+            "infinity feature values replaced using the "
+            "model's exported training medians."
+        )
+    )
+
+    # This is prediction pipeline timing, not explanation timing.
+    if mean_time_ms < 1000:
+
+        st.success(
+            "Prediction processing time: PASS "
+            "(below the 1-second per-record target)."
+        )
+
+    else:
+
+        st.warning(
+            "Prediction processing time: above the "
+            "1-second per-record target."
+        )
+
+    st.caption(
+        "The timing KPI covers prediction processing. "
+        "Local explanation time is measured separately when "
+        "a record is inspected."
+    )
+
+    # -----------------------------------------------------
+    # Predicted type chart.
+    # -----------------------------------------------------
+
+    st.divider()
+
+    st.subheader("Predicted malware categories")
+
+    type_counts = (
+        predictions["predicted_type"]
+        .value_counts()
+        .rename_axis("Predicted type")
+        .reset_index(name="Records")
+    )
+
+    st.bar_chart(
+        type_counts.set_index("Predicted type")
+    )
+
+    # -----------------------------------------------------
+    # Results table.
+    # -----------------------------------------------------
+
+    st.divider()
+
+    st.subheader("Prediction results")
+
+    st.write(
+        "Records are sorted with the highest malware "
+        "probability first."
+    )
+
+    sorted_predictions = predictions.sort_values(
+        "malware_probability",
+        ascending=False
+    ).reset_index(drop=True)
+
+    # Filters.
+    filter_col1, filter_col2 = st.columns(2)
+
+    verdict_options = sorted(
+        sorted_predictions["verdict"].dropna().unique().tolist()
+    )
+
+    selected_verdicts = filter_col1.multiselect(
+        "Filter by verdict",
+        options=verdict_options,
+        default=verdict_options
+    )
+
+    type_options = sorted(
+        sorted_predictions["predicted_type"].dropna().unique().tolist()
+    )
+
+    selected_types = filter_col2.multiselect(
+        "Filter by predicted type",
+        options=type_options,
+        default=type_options
+    )
+
+    filtered_predictions = sorted_predictions[
+        sorted_predictions["verdict"].isin(selected_verdicts)
+        &
+        sorted_predictions["predicted_type"].isin(selected_types)
+    ].copy()
+
+    display_columns = [
+        "row_id",
+        "verdict",
+        "malware_probability",
+        "predicted_type",
+        "confidence",
+        "top_3_features"
+    ]
+
+    st.dataframe(
+        filtered_predictions[display_columns],
+        use_container_width=True,
+        hide_index=True
+    )
+
+    st.caption(
+        f"Displaying {len(filtered_predictions):,} "
+        f"of {n_records:,} records."
+    )
+
+    # -----------------------------------------------------
+    # Download results.
+    # -----------------------------------------------------
+
+    download_table = sorted_predictions.merge(
+        result["class_probabilities"],
+        left_on="row_id",
+        right_index=True,
+        how="left"
+    )
+
+    download_bytes = download_table.to_csv(
+        index=False
+    ).encode("utf-8-sig")
+
+    st.download_button(
+        label="Download prediction results as CSV",
+        data=download_bytes,
+        file_name="memguard_predictions.csv",
+        mime="text/csv",
+        key="download_predictions"
+    )
+
+    # -----------------------------------------------------
+    # Single-record inspector.
+    # -----------------------------------------------------
+
+    st.divider()
+
+    st.subheader("Single-record inspector")
+
+    row_positions = list(range(n_records))
+
+    def format_record_choice(position):
+
+        row = predictions.iloc[position]
+
+        return (
+            f"Record {row['row_id']} | "
+            f"{row['verdict']} | "
+            f"{row['malware_probability']:.2%} malware probability"
+        )
+
+    selected_position = st.selectbox(
+        "Select a record to inspect",
+        options=row_positions,
+        format_func=format_record_choice,
+        key="record_inspector"
+    )
+
+    selected_prediction = predictions.iloc[
+        selected_position
+    ]
+
+    selected_probabilities = (
+        result["class_probabilities"].iloc[
+            selected_position
+        ]
+    )
+
+    # Clearly separate the binary model decision from the
+    # four-class model distribution.
+
+    st.markdown("**Binary detection result**")
+
+    binary_col1, binary_col2, binary_col3 = st.columns(3)
+
+    binary_col1.metric(
+        "P(Malware)",
+        f"{selected_prediction['malware_probability']:.2%}"
+    )
+
+    binary_col2.metric(
+        "Final verdict",
+        str(selected_prediction["verdict"])
+    )
+
+    binary_col3.metric(
+        "Verdict confidence",
+        f"{selected_prediction['confidence']:.2%}"
+    )
+
+    st.markdown("**Four-class probability distribution**")
+
+    # Show a warning when the independent multiclass model
+    # assigns its largest probability to Benign even though
+    # the binary model has flagged the record as Malware.
+
+    malware_class_probabilities = selected_probabilities.iloc[1:]
+
+    if (
+        selected_prediction["verdict"]
+        == model_pack["labels_binary"][1]
+        and selected_probabilities.iloc[0]
+        > malware_class_probabilities.max()
+    ):
+
+        st.warning(
+            "Model disagreement: the binary classifier flagged "
+            "this record as Malware, but the four-class classifier "
+            "assigns the highest probability to Benign. The predicted "
+            "malware type therefore has limited classification support."
+        )
+
+    probability_display = pd.DataFrame({
+        "Class": selected_probabilities.index,
+        "Probability": selected_probabilities.values
+    }).set_index("Class")
+
+    st.bar_chart(
+        probability_display
+    )
+
+    st.dataframe(
+        probability_display,
+        use_container_width=True
+    )
+
+    # Determine the explanation task and target class.
+    if (
+        selected_prediction["verdict"]
+        == model_pack["labels_binary"][1]
+    ):
+
+        explanation_task = "multiclass"
+
+        explanation_class = list(
+            model_pack["labels_multi"]
+        ).index(
+            selected_prediction["predicted_type"]
+        )
+
+    else:
+
+        explanation_task = "binary"
+        explanation_class = 0
+
+    if st.button(
+        "Generate local explanation",
+        key="explain_selected_record"
+    ):
+
+        try:
+
+            with st.spinner(
+                "Generating local feature explanation..."
+            ):
+
+                explanation = explain_record(
+                    result["cleaned_features"].iloc[
+                        [selected_position]
+                    ],
+                    model_pack,
+                    task=explanation_task,
+                    class_index=explanation_class,
+                    feature_dictionary=feature_dictionary
+                )
+
+            st.markdown("**Top five influential features**")
+
+            st.caption(
+                f"Explanation method: "
+                f"{explanation['method'].iloc[0]}"
+            )
+
+            st.dataframe(
+                explanation[
+                    [
+                        "feature",
+                        "description",
+                        "contribution"
+                    ]
+                ].head(5),
+                use_container_width=True,
+                hide_index=True
+            )
+
+            st.info(
+                "Feature contributions are model-specific: "
+                "LR uses decision-score contributions, RF uses "
+                "TreeSHAP values, and CNN uses median-based "
+                "occlusion. They are not percentages of malware probability."
+            )
+
+        except Exception as exc:
+
+            st.error(
+                f"Local explanation could not be generated: {exc}"
+            )
+
+    # -----------------------------------------------------
+    # Optional evaluation against uploaded labels.
+    # -----------------------------------------------------
+
+    if (
+        "Category" in uploaded_dataframe.columns
+        or "Class" in uploaded_dataframe.columns
+        or "category" in uploaded_dataframe.columns
+    ):
+
+        st.divider()
+
+        render_uploaded_evaluation(
+            uploaded_dataframe,
+            predictions
+        )
+
+    st.divider()
+
+    st.caption(
+        "MemGuard is an academic prototype, not a production antivirus."
+    )
+
+
+# ---------------------------------------------------------
+# 9. Other application pages (implemented in later stages).
+# ---------------------------------------------------------
+
+def render_placeholder_page(page_name):
+
+    st.header(page_name)
+
+    if page_name == "Model Comparison":
+
+        st.info(
+            "This page will display the standardized results "
+            "from all five models, including validation, test "
+            "and unseen-family comparisons."
+        )
+
+    elif page_name == "Explainability":
+
+        st.info(
+            "This page will organize global SHAP and importance "
+            "figures, local explanation guidance and the searchable "
+            "feature dictionary."
+        )
+
+    elif page_name == "Generalization":
+
+        st.info(
+            "This page will compare standard and unseen-family "
+            "performance, per-family recall and retraining curves."
+        )
+
+    elif page_name == "About":
+
+        st.write(
+            "MemGuard is an academic project that explores "
+            "machine-learning and deep-learning approaches "
+            "for detecting malicious activity from memory-forensics "
+            "features."
+        )
+
+        st.write(
+            "The project uses CIC-MalMem-2022 and compares "
+            "Logistic Regression, Random Forest, XGBoost, "
+            "Multilayer Perceptron and 1D-CNN models."
+        )
+
+        st.warning(
+            "academic prototype, an aid for analysts, "
+            "not a production antivirus"
+        )
+
+        st.markdown("**Current limitations**")
+
+        st.write(
+            "- Predictions depend on the quality and compatibility "
+            "of the uploaded memory-forensics features."
+        )
+
+        st.write(
+            "- Malware family classification is more difficult "
+            "than binary malware detection."
+        )
+
+        st.write(
+            "- Model outputs are experimental and should not "
+            "be treated as definitive security decisions."
+        )
+
+
+# ---------------------------------------------------------
+# 10. Main application navigation.
+# ---------------------------------------------------------
+
+st.sidebar.title("MemGuard")
+
+st.sidebar.caption(
+    "Memory Forensics Malware Detection"
+)
+
+pages = [
+    "Detect",
+    "Model Comparison",
+    "Explainability",
+    "Generalization",
+    "About"
+]
+
+selected_page = st.sidebar.radio(
+    "Navigation",
+    options=pages
+)
+
+st.title("🛡️ MemGuard")
+
+st.caption(
+    "Memory Forensics Malware Detection"
+)
+
+if selected_page == "Detect":
+
+    render_detect_page()
+
+else:
+
+    render_placeholder_page(selected_page)
