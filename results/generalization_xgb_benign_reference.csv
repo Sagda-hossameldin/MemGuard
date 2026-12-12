@@ -1,0 +1,5 @@
+model,task,split,family,n_rows,detected_as_malware_rate,correct_category_rate
+xgb,binary,unseen_val,Benign,4385,0.0,1.0
+xgb,binary,unseen_test,Benign,4385,0.0,1.0
+xgb,multiclass,unseen_val,Benign,4385,0.0,1.0
+xgb,multiclass,unseen_test,Benign,4385,0.0,1.0
