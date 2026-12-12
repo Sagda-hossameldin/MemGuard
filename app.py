@@ -2315,6 +2315,240 @@ def render_about_page():
     )
 
 
+
+def render_generalization_page():
+    import pandas as pd
+    from pathlib import Path
+
+    app_dir = Path(__file__).resolve().parent
+    results_dir = app_dir / "results"
+    figures_dir = app_dir / "figures"
+
+    st.title("Generalization Analysis")
+    st.markdown(
+        "Evaluation on malware families that were not observed during "
+        "training, followed by a comparison of retraining experiments."
+    )
+
+    comparison_path = results_dir / "generalization_comparison.csv"
+    if not comparison_path.exists():
+        st.error("Generalization comparison data is missing.")
+        return
+
+    comparison = pd.read_csv(comparison_path)
+    task = st.selectbox(
+        "Classification task",
+        ["multiclass", "binary"],
+        format_func=lambda x: "Four-class malware classification"
+        if x == "multiclass" else "Binary malware detection"
+    )
+
+    subset = comparison[comparison["task"] == task].copy()
+
+    tabs = st.tabs([
+        "Performance comparison",
+        "Retraining analysis",
+        "Unseen-family analysis"
+    ])
+
+    # ========================================================
+    # TAB 1 - Standard vs unseen-family performance
+    # ========================================================
+    with tabs[0]:
+        st.subheader("Standard test versus unseen-family test")
+
+        cols = [
+            "model",
+            "macro_f1_val",
+            "macro_f1_test",
+            "macro_f1_unseen_val",
+            "macro_f1_unseen_test",
+            "generalization_gap_test_minus_unseen_test",
+            "malware_recall_unseen_test",
+            "fpr_unseen_test"
+        ]
+
+        available = [c for c in cols if c in subset.columns]
+
+        st.dataframe(
+            subset[available].round(4),
+            use_container_width=True,
+            hide_index=True
+        )
+
+        chart = figures_dir / (
+            f"generalization_standard_vs_unseen_{task}.png"
+        )
+        if chart.exists():
+            st.image(str(chart), use_container_width=True)
+
+        st.caption(
+            "Error bars show saved 95% confidence intervals where available. "
+            "An absent interval is not interpreted as zero uncertainty."
+        )
+
+        if task == "multiclass":
+            ranked = subset.dropna(
+                subset=["macro_f1_unseen_test"]
+            ).sort_values("macro_f1_unseen_test", ascending=False)
+
+            if not ranked.empty:
+                best = ranked.iloc[0]
+                st.markdown(
+                    f"**Highest unseen-test macro-F1:** "
+                    f"{best['model']} ({best['macro_f1_unseen_test']:.4f})."
+                )
+
+            st.markdown(
+                """
+                **Interpretation**
+
+                - Four-class classification becomes harder on unseen malware
+                  families than on the standard test split.
+                - Binary malware detection remains strong, but detecting
+                  malware is not the same as identifying its correct category.
+                - Random Forest and XGBoost are close on unseen-family
+                  multiclass performance.
+                - The results do not establish a statistically significant
+                  winner from the displayed point estimates alone.
+                """
+            )
+
+        st.markdown(
+            """
+            **Metric definitions**
+
+            - Macro-F1: the average F1-score across classes, giving each
+              class equal importance.
+            - Malware recall: the proportion of actual malware records
+              detected as malware.
+            - FPR: the proportion of benign records incorrectly flagged.
+            - Generalization gap: standard test macro-F1 minus unseen-test
+              macro-F1. A larger positive value indicates a larger drop.
+            """
+        )
+
+    # ========================================================
+    # TAB 2 - Retraining
+    # ========================================================
+    with tabs[1]:
+        st.subheader("Effect of adding labelled records")
+
+        retrain_path = results_dir / "generalization_retraining_comparison.csv"
+        if retrain_path.exists():
+            retrain = pd.read_csv(retrain_path)
+            retrain_task = retrain[retrain["task"] == task]
+
+            st.dataframe(
+                retrain_task.sort_values(["model", "k"]).round(4),
+                use_container_width=True,
+                hide_index=True
+            )
+
+        macro_chart = figures_dir / "generalization_retraining_macro_f1.png"
+        recall_chart = figures_dir / "generalization_retraining_malware_recall.png"
+
+        if macro_chart.exists():
+            st.image(str(macro_chart), use_container_width=True)
+
+        if recall_chart.exists():
+            st.image(str(recall_chart), use_container_width=True)
+
+        st.markdown(
+            """
+            **How to read this experiment**
+
+            The pool contains labelled records from previously unseen
+            families. The holdout remains fixed while the model is retrained
+            with progressively larger labelled subsets. The curves show
+            whether additional labelled examples improve performance on
+            that fixed holdout.
+            """
+        )
+
+        mlp_path = results_dir / "mlp_retraining_separate_protocol.csv"
+        mlp_chart = figures_dir / "generalization_mlp_retraining_reference.png"
+
+        if mlp_path.exists():
+            st.markdown("#### MLP retraining reference")
+            st.caption(
+                "Shown separately: its saved experiment starts with "
+                "40,627 training rows, unlike the shared unseen-family "
+                "protocol baseline of 32,198 rows. It should not be "
+                "ranked directly against the combined curves."
+            )
+            mlp_df = pd.read_csv(mlp_path)
+            st.dataframe(
+                mlp_df.round(4),
+                use_container_width=True,
+                hide_index=True
+            )
+            if mlp_chart.exists():
+                st.image(str(mlp_chart), use_container_width=True)
+
+    # ========================================================
+    # TAB 3 - Per-family analysis
+    # ========================================================
+    with tabs[2]:
+        st.subheader("Performance across unseen malware families")
+
+        family_path = results_dir / "generalization_per_family.csv"
+        heatmap = figures_dir / "generalization_per_family_heatmap.png"
+
+        if heatmap.exists():
+            st.image(str(heatmap), use_container_width=True)
+            st.caption(
+                "Heatmap values represent correct-category rate for "
+                "multiclass predictions on unseen-test malware families."
+            )
+
+        if family_path.exists():
+            family_df = pd.read_csv(family_path)
+            family_task = family_df[
+                family_df["task"] == task
+            ].copy()
+
+            split = st.selectbox(
+                "Unseen-family split",
+                ["unseen_test", "unseen_val"],
+                key="generalization_family_split"
+            )
+            family_task = family_task[
+                family_task["split"] == split
+            ]
+
+            st.dataframe(
+                family_task.sort_values(["family", "model"]).round(4),
+                use_container_width=True,
+                hide_index=True
+            )
+        else:
+            st.warning("Per-family results are not available.")
+
+    # ========================================================
+    # Limitations
+    # ========================================================
+    st.divider()
+    st.subheader("Limitations and interpretation")
+
+    st.markdown(
+        """
+        - The unseen-family protocol evaluates only three held-out families
+          per unseen split.
+        - Results come from one dataset, CIC-MalMem-2022, and may change
+          with a different choice of held-out families.
+        - Strong binary detection does not imply reliable four-class
+          malware categorization.
+        - Retraining results should only be compared directly when their
+          training pool, holdout, and starting training set follow the
+          same protocol.
+        - These experiments do not establish performance on every
+          real-world memory image or malware family.
+        """
+    )
+
+
+
 def render_placeholder_page(page_name):
 
     if page_name == "About":
@@ -2408,6 +2642,11 @@ st.caption(
 if selected_page == "Detect":
 
     render_detect_page()
+
+
+elif selected_page == "Generalization":
+
+    render_generalization_page()
 
 else:
 
